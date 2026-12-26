@@ -17,12 +17,19 @@ English | [简体中文](README.zh-CN.md) · [Demos](#demo-showcase) · [Why Bro
 </div>
 
 ```text
-  Describe a task  ──▶  Agent explores real page once  ──▶  Pinned Playwright script
-                                                                   │
-                                    ┌──────────────────────────────┼──────────────────────────────┐
-                                    ▼                              ▼                              ▼
-                             Typed REST API                 Cron Workflow                Multi-Account MCP
-                           (Postman / n8n / curl)       (saved login sessions)       (ChatGPT + Live View + Take Over)
+Browsewright (Local Playwright + Multi-Account Isolated Sessions)
+│
+├── Mode 1 · Build & Pin Reusable Workflows
+│   Prompt via MCP ──▶ Explore & refine pages ──▶ Pin Playwright script (multi-site, multi-account)
+│   ├── Typed REST API        · Schema-validated endpoints for Postman / n8n / curl
+│   ├── Cron Schedules        · Recurring runs reusing saved local logins
+│   └── Shareable Run URL     · 1-click copyable link to trigger the workflow anywhere
+│
+└── Mode 2 · Live Interactive Browser MCP
+    Give any Agent or custom-MCP chatbot (ChatGPT, Claude, Cursor…) real browser control anytime
+    ├── Free-form Exploration · Navigate & act on live pages without pre-written scripts
+    ├── Multi-Account Swap    · Switch isolated saved profiles cleanly (zero re-login)
+    └── Live View + Take Over · Watch /live/... in real time and grab manual control anytime
 ```
 
 ## Demo Showcase
@@ -61,7 +68,7 @@ Most browser automation tools either force an LLM to click step-by-step on every
 | --- | --- | --- | --- | --- |
 | **Turn any webpage into a typed REST API** (Schema + `Idempotency-Key`) | ✅ Built-in | ❌ No | ❌ Code yourself | ⚠️ HTTP calls only |
 | **Multi-account isolated sessions** (`list_auth_profiles` / `use_auth_profile`) | ✅ Hot-swap, zero re-login | ⚠️ Single browser profile | ⚠️ Manual context wiring | ❌ No browser profiles |
-| **Deterministic replay** (zero per-step LLM cost after authoring) | ✅ Agent builds once → pinned script | ❌ LLM drives every step | ⚠️ Per-step LLM / partial cache | ✅ Deterministic nodes |
+| **Deterministic replay** (zero per-step LLM cost after authoring) | ✅ Agent explores & verifies → pinned script | ❌ LLM drives every step | ⚠️ Per-step LLM / partial cache | ✅ Deterministic nodes |
 | **Real-time Live View + 1-click Human `Take Over`** (2FA / login) | ✅ Built-in `/live/...` | ❌ No | ⚠️ External VNC / cloud | ❌ No |
 | **Remote MCP over HTTPS (OAuth 2.1)** for ChatGPT / remote agents | ✅ Built-in `/mcp/browser` + stdio | ⚠️ Mostly local stdio | ❌ SDK / library | ⚠️ Partial |
 | **Cron scheduling, artifacts & 100% local self-hosting** | ✅ SQLite + 1-line install / Docker | ❌ No scheduler | ❌ Build your own | ✅ Self-hosted |

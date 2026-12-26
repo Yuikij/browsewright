@@ -16,12 +16,19 @@
 </div>
 
 ```text
-  描述一个任务  ──▶  Agent 探索真实网页一次  ──▶  固定版本的 Playwright 脚本
-                                                          │
-                           ┌──────────────────────────────┼──────────────────────────────┐
-                           ▼                              ▼                              ▼
-                    带 Schema REST API              Cron 定时工作流               多账号 Browser MCP
-                  (Postman / n8n / curl)          (复用本地登录态直写)         (ChatGPT + 实时画面 + 人工接管)
+Browsewright（本地 Playwright + 多账号隔离登录态）
+│
+├── 模式 1 · 探索并固化为可复用工作流
+│   MCP 描述需求 ──▶ 探索并调试真实页面 ──▶ 固化 Playwright 脚本（支持跨站 + 多登录态）
+│   ├── 网页转 REST API       · 带入参/出参 Schema，Postman / n8n / 代码直调
+│   ├── 定时任务（Cron）       · 按计划自动执行，复用本地保存的多账号登录态
+│   └── 一键可分享运行链接     · 复制 URL，随时随地一键触发运行
+│
+└── 模式 2 · 实时交互式 Browser MCP
+    让任意 Agent 或支持自定义 MCP 的 Chatbot（ChatGPT、Claude、Cursor 等）随时随地拥有操作浏览器的能力
+    ├── 自由探索页面           · 无需提前写死脚本，按指令实时浏览与操作
+    ├── 多账号隔离热切换       · 无感切换已保存登录态，不暴露密码与 Cookie
+    └── 实时画面 + 人工接管     · /live/... 实时查看每步动作，随时一键 Take Over
 ```
 
 ## 实机演示视频
@@ -60,7 +67,7 @@ https://github.com/user-attachments/assets/bcdecdaa-2b7c-47df-9d0a-bdcd7fe7b8cd
 | --- | --- | --- | --- | --- |
 | **把任意网页变成带 Schema 的 REST API**（含 `Idempotency-Key`） | ✅ 原生内置 | ❌ 不支持 | ❌ 需自行封装 | ⚠️ 仅调已有 HTTP 接口 |
 | **多账号隔离与无感热切换**（`list_auth_profiles` / `use_auth_profile`） | ✅ 零重登热切换 | ⚠️ 单一浏览器 Profile | ⚠️ 需手写上下文隔离 | ❌ 无浏览器登录态管理 |
-| **确定性回放**（沉淀后执行零 LLM 步进成本） | ✅ AI 探一次 → 固定脚本回放 | ❌ 每步都靠 LLM 驱动 | ⚠️ 持续调用 LLM / 部分缓存 | ✅ 确定性节点 |
+| **确定性回放**（沉淀后执行零 LLM 步进成本） | ✅ AI 探索调试 → 固定脚本回放 | ❌ 每步都靠 LLM 驱动 | ⚠️ 持续调用 LLM / 部分缓存 | ✅ 确定性节点 |
 | **实时画面 + 一键人工 `Take Over` 接管**（过 2FA/登录） | ✅ 内置 `/live/...` 实时流 | ❌ 不支持 | ⚠️ 依赖外接 VNC / 云端 | ❌ 不支持 |
 | **HTTPS 远程 MCP（OAuth 2.1）**直连 ChatGPT / 远程 Agent | ✅ 内置 `/mcp/browser` + stdio | ⚠️ 以本地 stdio 为主 | ❌ 偏代码 SDK | ⚠️ 部分支持 |
 | **Cron 定时调度、运行产物与 100% 本地自托管** | ✅ SQLite + 一行安装 / Docker | ❌ 无调度器 | ❌ 需自行搭建 | ✅ 支持自托管 |
