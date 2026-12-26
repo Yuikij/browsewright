@@ -1,6 +1,6 @@
 {
   "name": "browsewright-runner",
-  "version": "0.12.0-local.2",
+  "version": "0.12.0",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.20.0",

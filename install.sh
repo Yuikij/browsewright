@@ -444,7 +444,7 @@ EOF
 
   echo ""
   echo "================================================="
-  echo "   Browsewright Runner installed successfully!"
+  echo "   Browsewright installed successfully!"
   echo "================================================="
   echo ""
   echo "  URL:     http://localhost:${PORT:-8787}"

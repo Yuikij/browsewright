@@ -27,14 +27,16 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Package Runner
-        run: bash scripts/package-runner.sh
-
       - name: Extract Version
         id: meta
         run: |
           version="${GITHUB_REF_NAME#v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Package Runner
+        env:
+          BROWSEWRIGHT_VERSION: ${{ steps.meta.outputs.version }}
+        run: bash scripts/package-runner.sh
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

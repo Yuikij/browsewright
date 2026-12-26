@@ -8,6 +8,7 @@ RUN npm install -g pnpm@10.20.0 && pnpm install --frozen-lockfile && pnpm build 
 FROM node:25-bookworm-slim
 
 ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
     PORT=8787 \
     DATA_DIR=/var/lib/browsewright \
     APP_ORIGIN=http://localhost:8787 \

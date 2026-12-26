@@ -7,6 +7,7 @@ services:
     ports:
       - "8787:8787"
     environment:
+      HOST: "${HOST:-0.0.0.0}"
       PORT: "8787"
       DATA_DIR: "/var/lib/browsewright"
       BROWSEWRIGHT_CONFIG_DIR: "/var/lib/browsewright/config"

@@ -465,7 +465,7 @@ exit $LASTEXITCODE
 function Invoke-Install {
     Write-Host ""
     Write-Host "=================================================" -ForegroundColor Magenta
-    Write-Host "     Browsewright Runner Windows Installer            " -ForegroundColor Magenta
+    Write-Host "     Browsewright Windows Installer                   " -ForegroundColor Magenta
     Write-Host "=================================================" -ForegroundColor Magenta
 
     New-Item -ItemType Directory -Force -Path $InstallDir, $ConfigDir, $DataDir, $LogDir | Out-Null
@@ -495,7 +495,7 @@ function Invoke-Install {
 
     Write-Host ""
     Write-Host "=================================================" -ForegroundColor Green
-    Write-Host "     Browsewright Runner installed successfully!      " -ForegroundColor Green
+    Write-Host "     Browsewright installed successfully!             " -ForegroundColor Green
     Write-Host "=================================================" -ForegroundColor Green
     Write-Host ""
     Write-Host "  URL:     http://localhost:$Port"
