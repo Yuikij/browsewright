@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Browsewright Runner installer for macOS and Linux.
+# Browsewright installer for macOS and Linux.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | bash          # macOS
-#   curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash     # Linux
+#   curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | bash          # macOS
+#   curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash     # Linux
 #
 # Options (pass after `bash -s --` when piping):
 #   --version <x.y.z>     Install a specific release instead of the latest
@@ -16,7 +16,7 @@
 #
 set -euo pipefail
 
-REPO="${BROWSEWRIGHT_RUNNER_REPO:-Yuikij/browsewright-runner}"
+REPO="${BROWSEWRIGHT_RUNNER_REPO:-Yuikij/browsewright}"
 SERVICE_NAME="${BROWSEWRIGHT_SERVICE_NAME:-browsewright-runner}"
 LAUNCHD_LABEL="com.browsewright.runner"
 NODE_MAJOR_REQUIRED=25
@@ -419,8 +419,6 @@ BROWSEWRIGHT_AUTH_ENABLED=${BROWSEWRIGHT_AUTH_ENABLED:-false}
 BROWSEWRIGHT_LLM_SCOPE=${BROWSEWRIGHT_LLM_SCOPE:-shared}
 BROWSEWRIGHT_ADMIN_USER=${BROWSEWRIGHT_ADMIN_USER:-admin}
 BROWSEWRIGHT_ADMIN_PASSWORD=${BROWSEWRIGHT_ADMIN_PASSWORD:-}
-BROWSEWRIGHT_CLOUD_URL=${BROWSEWRIGHT_CLOUD_URL:-}
-BROWSEWRIGHT_DEVICE_TOKEN=${BROWSEWRIGHT_DEVICE_TOKEN:-}
 EOF
   else
     ok "existing config preserved: $CONFIG_DIR/runner.env"

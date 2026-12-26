@@ -80,7 +80,7 @@ $WinswExe    = Join-Path $WinswDir "browsewright-service.exe"
 $WinswXml    = Join-Path $WinswDir "browsewright-service.xml"
 $EnvFile     = Join-Path $ConfigDir "runner.env"
 $StartScript = Join-Path $InstallDir "start-runner.ps1"
-$Repo        = if ($env:BROWSEWRIGHT_RUNNER_REPO) { $env:BROWSEWRIGHT_RUNNER_REPO } else { "Yuikij/browsewright-runner" }
+$Repo        = if ($env:BROWSEWRIGHT_RUNNER_REPO) { $env:BROWSEWRIGHT_RUNNER_REPO } else { "Yuikij/browsewright" }
 $NodeMajorRequired = 25
 $WinswUrl    = "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe"
 
@@ -407,8 +407,6 @@ function Write-RunnerConfig {
         "BROWSEWRIGHT_LLM_SCOPE=shared"
         "BROWSEWRIGHT_ADMIN_USER=admin"
         "BROWSEWRIGHT_ADMIN_PASSWORD="
-        "BROWSEWRIGHT_CLOUD_URL="
-        "BROWSEWRIGHT_DEVICE_TOKEN="
     )
     Set-Content -Path $EnvFile -Value ($lines -join "`n") -Encoding UTF8
     Write-Ok "Config written to $EnvFile"

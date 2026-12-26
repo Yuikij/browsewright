@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Browsewright Runner logo" width="96" />
+<img src="docs/assets/logo.png" alt="Browsewright logo" width="96" />
 
-# Browsewright Runner
+# Browsewright
 
 **把任意网页变成带 Schema 的 REST API、Cron 工作流或多账号 Browser MCP——自带实时画面与人工接管，数据完全留在本地。**
 
-[![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright-runner)](https://github.com/Yuikij/browsewright-runner/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright)](https://github.com/Yuikij/browsewright/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/docker/v/yuimax/browsewright-runner?label=docker&logo=docker)](https://hub.docker.com/r/yuimax/browsewright-runner)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-6366f1)
@@ -26,7 +26,7 @@
 
 ## 实机演示视频
 
-以下三个真实端到端案例均在本地 Browsewright Runner 上实机录制完成，可直接在线点击播放（同时保留 [`demo-media` Release](https://github.com/Yuikij/browsewright-runner/releases/tag/demo-media) 供下载 1080p 原片）。
+以下三个真实端到端案例均在本地 Browsewright 上实机录制完成，可直接在线点击播放（同时保留 [`demo-media` Release](https://github.com/Yuikij/browsewright/releases/tag/demo-media) 供下载 1080p 原片）。
 
 ### 案例 1 · 网页 → REST API
 
@@ -34,7 +34,7 @@
 
 https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c
 
-[English Video](https://github.com/user-attachments/assets/a35d98d0-cda8-47ed-bbd6-670b9c572462) · [YouTube (EN)](https://youtu.be/VJkiz53dg8w) · [下载 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case1-web-to-api-zh.mp4)
+[English Video](https://github.com/user-attachments/assets/a35d98d0-cda8-47ed-bbd6-670b9c572462) · [YouTube (EN)](https://youtu.be/VJkiz53dg8w) · [下载 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case1-web-to-api-zh.mp4)
 
 ### 案例 2 · 跨站采集 → Notion + 定时
 
@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c
 
 https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741
 
-[English Video](https://github.com/user-attachments/assets/d9ca9f8d-839e-4f2d-aebd-908651b1dc50) · [YouTube (EN)](https://youtu.be/f_ubzkWaAc4) · [下载 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case2-cross-web-notion-zh.mp4)
+[English Video](https://github.com/user-attachments/assets/d9ca9f8d-839e-4f2d-aebd-908651b1dc50) · [YouTube (EN)](https://youtu.be/f_ubzkWaAc4) · [下载 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case2-cross-web-notion-zh.mp4)
 
 ### 案例 3 · ChatGPT 自定义 MCP 多账号
 
@@ -50,13 +50,13 @@ https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741
 
 https://github.com/user-attachments/assets/bcdecdaa-2b7c-47df-9d0a-bdcd7fe7b8cd
 
-[English Video](https://github.com/user-attachments/assets/be215ef4-a3b1-4812-8260-646607bc6421) · [YouTube (EN)](https://youtu.be/Uvk7RpQrhRw) · [下载 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case3-chatgpt-multi-account-mcp-zh.mp4)
+[English Video](https://github.com/user-attachments/assets/be215ef4-a3b1-4812-8260-646607bc6421) · [YouTube (EN)](https://youtu.be/Uvk7RpQrhRw) · [下载 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case3-chatgpt-multi-account-mcp-zh.mp4)
 
 ## 为什么选择 Browsewright？
 
-大多数浏览器 Agent 工具要么每次运行都让大模型一步步截图盲点（慢、脆、烧 Token），要么只支持单一浏览器会话。Browsewright Runner 把 **AI 探索** 与 **可复用的确定性执行** 结合在了一起：
+大多数浏览器 Agent 工具要么每次运行都让大模型一步步截图盲点（慢、脆、烧 Token），要么只支持单一浏览器会话。Browsewright 把 **AI 探索** 与 **可复用的确定性执行** 结合在了一起：
 
-| 能力 | Browsewright Runner | Playwright / DevTools MCP | Browser Use / Stagehand | n8n / Zapier |
+| 能力 | Browsewright | Playwright / DevTools MCP | Browser Use / Stagehand | n8n / Zapier |
 | --- | --- | --- | --- | --- |
 | **把任意网页变成带 Schema 的 REST API**（含 `Idempotency-Key`） | ✅ 原生内置 | ❌ 不支持 | ❌ 需自行封装 | ⚠️ 仅调已有 HTTP 接口 |
 | **多账号隔离与无感热切换**（`list_auth_profiles` / `use_auth_profile`） | ✅ 零重登热切换 | ⚠️ 单一浏览器 Profile | ⚠️ 需手写上下文隔离 | ❌ 无浏览器登录态管理 |
@@ -80,7 +80,7 @@ https://github.com/user-attachments/assets/bcdecdaa-2b7c-47df-9d0a-bdcd7fe7b8cd
 ### macOS
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | bash
 ```
 
 安装到 `~/.browsewright-runner`，配置在 `~/.browsewright/runner.env`，注册 launchd 代理
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/ins
 ### Linux
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash
 ```
 
 安装到 `/opt/browsewright-runner`，配置在 `/etc/browsewright/runner.env`，注册 systemd 服务
@@ -98,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/ins
 ### Windows（PowerShell，以管理员身份运行）
 
 ```powershell
-irm https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.ps1 -OutFile install.ps1
+irm https://raw.githubusercontent.com/Yuikij/browsewright/main/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -123,32 +123,20 @@ docker run -d \
   -p 8787:8787 \
   -v browsewright-data:/var/lib/browsewright \
   -e BROWSEWRIGHT_CONFIG_DIR=/var/lib/browsewright/config \
-  -e BROWSEWRIGHT_CLOUD_URL=https://your-browsewright-cloud.example.com \
-  -e BROWSEWRIGHT_DEVICE_TOKEN=<device-token> \
   yuimax/browsewright-runner:latest
-```
-
-Docker 部署推荐直接用 `BROWSEWRIGHT_CLOUD_URL` 和 `BROWSEWRIGHT_DEVICE_TOKEN` 环境变量完成
-注册。也可以在容器内用绝对路径调用 CLI 助手：
-
-```shell
-docker exec -it browsewright-runner /opt/browsewright-runner/bin/browsewright-runner register \
-  --token <device-token> \
-  --cloud-url https://your-browsewright-cloud.example.com
-docker restart browsewright-runner
 ```
 
 ### 安装脚本选项
 
 ```shell
 # 固定安装某个版本：
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --version 0.9.1
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.9.1
 
 # 从源码检出构建安装：
 ./install.sh --from-source
 
 # 只安装文件，不注册服务：
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --no-service
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --no-service
 ```
 
 ```powershell
@@ -183,9 +171,9 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
 
 ## 核心能力与界面一览
 
-Browsewright Runner 是 Browsewright 的本地执行节点。它在你自己的机器或服务器上运行基于
-[Playwright](https://playwright.dev) 的浏览器自动化任务，登录态和数据全部保存在
-本地，并提供一套 Web UI 和 API 来管理一切。
+Browsewright 是一个 100% 本地自托管、基于 [Playwright](https://playwright.dev) 的浏览器自动化平台。
+它运行在你自己的机器或服务器上，登录态和数据全部留在本地，统一提供 Web UI、REST API、
+Cron 调度和多账号 MCP 入口。
 
 - **第三方 Agent 接入** —— 通过 MCP 调用已发布的自动化、诊断失败、调整计划。
 - **可选 AI 生成脚本** —— 描述一条测试用例，LLM Agent 会在真实页面上逐步探索，
@@ -197,17 +185,16 @@ Browsewright Runner 是 Browsewright 的本地执行节点。它在你自己的�
 - **任务与调度** —— 把用例组织成任务、按计划触发，每次运行都有完整历史记录。
 - **数据表与知识库** —— 用表格数据参数化运行，为 Agent 注入领域知识。
 - **运行与产物** —— 截图、HTML 报告，运行过程中还能实时观看浏览器画面。
-- **独立或联网** —— 可完全独立运行；也可以用设备令牌注册到 Browsewright Cloud。
 - **适合自托管** —— 可选的登录认证、多用户，以及敏感数据的静态加密。
 
 <div align="center">
-  <img src="docs/assets/screenshot-dashboard.png" alt="Browsewright Runner 仪表盘" width="880" />
+  <img src="docs/assets/screenshot-dashboard.png" alt="Browsewright 仪表盘" width="880" />
 </div>
 
 执行中心：运行历史、实时进度与产物：
 
 <div align="center">
-  <img src="docs/assets/screenshot-runs.png" alt="Browsewright Runner 执行中心" width="880" />
+  <img src="docs/assets/screenshot-runs.png" alt="Browsewright 执行中心" width="880" />
 </div>
 
 ## 架构
@@ -220,11 +207,9 @@ flowchart LR
     EX --> BR["Chromium"]
   end
   BR --> SITES["目标网站"]
-  API <-. "可选设备连接" .-> CLOUD["Browsewright Cloud"]
 ```
 
-脚本、运行历史、登录态、LLM 配置——一切都保存在本地 SQLite 中。云端连接是可选
-的，默认关闭。
+脚本、运行历史、登录态、LLM 配置——一切都保存在本地 SQLite 中。无需云端账号或外部中继。
 
 ## 服务管理
 
@@ -267,10 +252,10 @@ Get-Content C:\browsewright-runner\logs\browsewright-service.out.log -Wait
 
 ```shell
 # macOS
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | bash
 
 # Linux
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash
 ```
 
 ```powershell
@@ -282,10 +267,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ```shell
 # macOS / Linux：移除服务和文件，保留配置与数据
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --uninstall
 
 # 连配置和数据一起删除
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --uninstall --purge
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --uninstall --purge
 ```
 
 macOS 上不需要 `sudo`。
@@ -396,7 +381,7 @@ pnpm start      # 运行构建产物中的服务端
 
 ## 发布
 
-本仓库是 Browsewright Runner 的公开源码。发布产物打包为
+本仓库是 Browsewright 的开源源码。发布产物打包为
 `browsewright-runner-<version>.tar.gz`。
 
 ## 许可证

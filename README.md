@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Browsewright Runner logo" width="96" />
+<img src="docs/assets/logo.png" alt="Browsewright logo" width="96" />
 
-# Browsewright Runner
+# Browsewright
 
 **Turn any webpage into a typed REST API, Cron workflow, or multi-account Browser MCP — with Live View & human Take Over, 100% local.**
 
-[![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright-runner)](https://github.com/Yuikij/browsewright-runner/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright)](https://github.com/Yuikij/browsewright/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/docker/v/yuimax/browsewright-runner?label=docker&logo=docker)](https://hub.docker.com/r/yuimax/browsewright-runner)
-[![browsewright-runner MCP server](https://glama.ai/mcp/servers/Yuikij/browsewright-runner/badges/score.svg)](https://glama.ai/mcp/servers/Yuikij/browsewright-runner)
+[![browsewright-runner MCP server](https://glama.ai/mcp/servers/Yuikij/browsewright/badges/score.svg)](https://glama.ai/mcp/servers/Yuikij/browsewright)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-6366f1)
 
 English | [简体中文](README.zh-CN.md) · [Demos](#demo-showcase) · [Why Browsewright](#why-browsewright) · [Quick Start](#quick-start) · [Live View & MCP](#browser-mcp--live-view-chatgpt--remote-agents)
@@ -27,7 +27,7 @@ English | [简体中文](README.zh-CN.md) · [Demos](#demo-showcase) · [Why Bro
 
 ## Demo Showcase
 
-Three real end-to-end workflows recorded on a local Browsewright Runner instance — click play directly below (hosted via GitHub attachments, full 1080p MP4 downloads also available on the [`demo-media` release](https://github.com/Yuikij/browsewright-runner/releases/tag/demo-media)).
+Three real end-to-end workflows recorded on a local Browsewright instance — click play directly below (hosted via GitHub attachments, full 1080p MP4 downloads also available on the [`demo-media` release](https://github.com/Yuikij/browsewright/releases/tag/demo-media)).
 
 ### Case 1 · Website → REST API
 
@@ -35,7 +35,7 @@ Prompt an agent to build & verify a parameterized live gold-price workflow, publ
 
 https://github.com/user-attachments/assets/a35d98d0-cda8-47ed-bbd6-670b9c572462
 
-Watch on [YouTube](https://youtu.be/VJkiz53dg8w) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c) · [Download 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case1-web-to-api-en.mp4)
+Watch on [YouTube](https://youtu.be/VJkiz53dg8w) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c) · [Download 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case1-web-to-api-en.mp4)
 
 ### Case 2 · Multi-Site → Notion + Cron
 
@@ -43,7 +43,7 @@ Scan Show HN → GitHub → write directly into a Notion form using your saved b
 
 https://github.com/user-attachments/assets/d9ca9f8d-839e-4f2d-aebd-908651b1dc50
 
-Watch on [YouTube](https://youtu.be/f_ubzkWaAc4) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741) · [Download 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case2-cross-web-notion-en.mp4)
+Watch on [YouTube](https://youtu.be/f_ubzkWaAc4) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741) · [Download 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case2-cross-web-notion-en.mp4)
 
 ### Case 3 · ChatGPT Custom MCP + Multi-Account
 
@@ -51,13 +51,13 @@ Create a GitHub issue as Account A, switch live to Account B on the same `/live/
 
 https://github.com/user-attachments/assets/be215ef4-a3b1-4812-8260-646607bc6421
 
-Watch on [YouTube](https://youtu.be/Uvk7RpQrhRw) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/bcdecdaa-2b7c-47df-9d0a-bdcd7fe7b8cd) · [Download 1080p MP4](https://github.com/Yuikij/browsewright-runner/releases/download/demo-media/case3-chatgpt-multi-account-mcp-en.mp4)
+Watch on [YouTube](https://youtu.be/Uvk7RpQrhRw) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/bcdecdaa-2b7c-47df-9d0a-bdcd7fe7b8cd) · [Download 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case3-chatgpt-multi-account-mcp-en.mp4)
 
 ## Why Browsewright?
 
-Most browser automation tools either force an LLM to click step-by-step on every run (slow, flaky, expensive) or assume a single local browser session. Browsewright Runner bridges the gap between **AI exploration** and **production-grade deterministic execution**:
+Most browser automation tools either force an LLM to click step-by-step on every run (slow, flaky, expensive) or assume a single local browser session. Browsewright bridges the gap between **AI exploration** and **production-grade deterministic execution**:
 
-| Capability | Browsewright Runner | Playwright / DevTools MCP | Browser Use / Stagehand | n8n / Zapier |
+| Capability | Browsewright | Playwright / DevTools MCP | Browser Use / Stagehand | n8n / Zapier |
 | --- | --- | --- | --- | --- |
 | **Turn any webpage into a typed REST API** (Schema + `Idempotency-Key`) | ✅ Built-in | ❌ No | ❌ Code yourself | ⚠️ HTTP calls only |
 | **Multi-account isolated sessions** (`list_auth_profiles` / `use_auth_profile`) | ✅ Hot-swap, zero re-login | ⚠️ Single browser profile | ⚠️ Manual context wiring | ❌ No browser profiles |
@@ -83,7 +83,7 @@ The web UI is served at `http://localhost:8787` once the runner is up.
 ### macOS
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | bash
 ```
 
 Installs to `~/.browsewright-runner`, config in `~/.browsewright/runner.env`, and
@@ -93,7 +93,7 @@ restarts on crash.
 ### Linux
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash
 ```
 
 Installs to `/opt/browsewright-runner`, config in `/etc/browsewright/runner.env`, and
@@ -102,7 +102,7 @@ registers a systemd service (`browsewright-runner`) that starts on boot.
 ### Windows (PowerShell, run as Administrator)
 
 ```powershell
-irm https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.ps1 -OutFile install.ps1
+irm https://raw.githubusercontent.com/Yuikij/browsewright/main/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
@@ -128,33 +128,20 @@ docker run -d \
   -p 8787:8787 \
   -v browsewright-data:/var/lib/browsewright \
   -e BROWSEWRIGHT_CONFIG_DIR=/var/lib/browsewright/config \
-  -e BROWSEWRIGHT_CLOUD_URL=https://your-browsewright-cloud.example.com \
-  -e BROWSEWRIGHT_DEVICE_TOKEN=<device-token> \
   yuimax/browsewright-runner:latest
-```
-
-For Docker, passing `BROWSEWRIGHT_CLOUD_URL` and `BROWSEWRIGHT_DEVICE_TOKEN` as
-environment variables is the recommended registration flow. If you prefer the
-CLI helper, call it by absolute path inside the container:
-
-```shell
-docker exec -it browsewright-runner /opt/browsewright-runner/bin/browsewright-runner register \
-  --token <device-token> \
-  --cloud-url https://your-browsewright-cloud.example.com
-docker restart browsewright-runner
 ```
 
 ### Install script options
 
 ```shell
 # Pin a specific release:
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --version 0.9.1
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.9.1
 
 # Build and install from a source checkout:
 ./install.sh --from-source
 
 # Install files only, no service registration:
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --no-service
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --no-service
 ```
 
 ```powershell
@@ -189,17 +176,17 @@ Expose `/mcp/browser` over HTTPS (e.g., via Cloudflare Tunnel) with built-in OAu
 
 ### Glama MCP Server Listing
 
-Browsewright Runner is listed on the [Glama MCP Server Directory](https://glama.ai/mcp/servers/Yuikij/browsewright-runner), where you can:
+Browsewright is listed on the [Glama MCP Server Directory](https://glama.ai/mcp/servers/Yuikij/browsewright), where you can:
 
 - browse the server's tools and check its quality score
 - test MCP servers online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
 ## Features & UI
 
-Browsewright Runner is the local execution node for Browsewright. It runs browser automation
-tasks (powered by [Playwright](https://playwright.dev)) on your own machine or
-server, keeps login state and data local, and exposes a web UI and API to manage
-everything.
+Browsewright is a self-hosted, local-first browser automation platform powered by
+[Playwright](https://playwright.dev). It runs entirely on your own machine or server,
+keeps login state and data local, and exposes a web UI, REST APIs, Cron scheduler,
+and MCP endpoints to manage everything.
 
 - **Agent access** — Call published tools, inspect failures and manage schedules via MCP.
 - **Optional AI script generation** — describe a test case, and an LLM agent explores the
@@ -217,19 +204,17 @@ everything.
   feed domain knowledge to the agent.
 - **Runs & artifacts** — screenshots, HTML reports, and live browser streaming
   while a run is in progress.
-- **Standalone or connected** — runs fully standalone; optionally register to an
-  Browsewright Cloud endpoint with a device token.
 - **Self-host friendly** — optional authentication, multiple users, and at-rest
   encryption for stored secrets.
 
 <div align="center">
-  <img src="docs/assets/screenshot-dashboard-en.png" alt="Browsewright Runner dashboard" width="880" />
+  <img src="docs/assets/screenshot-dashboard-en.png" alt="Browsewright dashboard" width="880" />
 </div>
 
 Execution center with run history, live progress, and artifacts:
 
 <div align="center">
-  <img src="docs/assets/screenshot-runs-en.png" alt="Browsewright Runner execution center" width="880" />
+  <img src="docs/assets/screenshot-runs-en.png" alt="Browsewright execution center" width="880" />
 </div>
 
 ## Architecture
@@ -242,11 +227,10 @@ flowchart LR
     EX --> BR["Chromium"]
   end
   BR --> SITES["Target sites"]
-  API <-. "optional device link" .-> CLOUD["Browsewright Cloud"]
 ```
 
 Everything — scripts, run history, login state, LLM configuration — is stored
-locally in SQLite. The cloud link is optional and off by default.
+locally in SQLite. No cloud account or external relay required.
 
 ## Service management
 
@@ -290,10 +274,10 @@ application files are replaced and the service is restarted:
 
 ```shell
 # macOS
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | bash
 
 # Linux
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash
 ```
 
 ```powershell
@@ -305,10 +289,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ```shell
 # macOS / Linux: remove service + files, keep config and data
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --uninstall
 
 # Also remove config and data
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright-runner/main/install.sh | sudo bash -s -- --uninstall --purge
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --uninstall --purge
 ```
 
 On macOS, run without `sudo`.
@@ -421,7 +405,7 @@ pnpm start      # run the built server
 
 ## Release
 
-This repository contains the public Browsewright Runner source. Release artifacts
+This repository contains the Browsewright source. Release artifacts
 are packaged as `browsewright-runner-<version>.tar.gz`.
 
 ## License
