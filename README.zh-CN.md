@@ -35,7 +35,7 @@ Browsewright（本地 Playwright + 多账号隔离登录态）
 
 以下三个真实端到端案例均在本地 Browsewright 上实机录制完成，可直接在线点击播放（同时保留 [`demo-media` Release](https://github.com/Yuikij/browsewright/releases/tag/demo-media) 供下载 1080p 原片）。
 
-### 案例 1 · 网页 → REST API
+### 案例 1（模式 1）· 网页 → REST API
 
 一句话让 Agent 探索页面、生成带参数校验的实时金价用例并发布为 REST API，在 Postman/Hoppscotch 里实时分屏调用。
 
@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c
 
 [English Video](https://github.com/user-attachments/assets/a35d98d0-cda8-47ed-bbd6-670b9c572462) · [YouTube (EN)](https://youtu.be/VJkiz53dg8w) · [下载 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case1-web-to-api-zh.mp4)
 
-### 案例 2 · 跨站采集 → Notion + 定时
+### 案例 2（模式 1）· 跨站采集 → Notion + 定时
 
 扫描 Show HN → 抓取 GitHub 仓库元数据 → 复用本地浏览器登录态直写 Notion 表单（零 API Key），并挂载每日 09:00 Cron。
 
@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741
 
 [English Video](https://github.com/user-attachments/assets/d9ca9f8d-839e-4f2d-aebd-908651b1dc50) · [YouTube (EN)](https://youtu.be/f_ubzkWaAc4) · [下载 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case2-cross-web-notion-zh.mp4)
 
-### 案例 3 · ChatGPT 自定义 MCP 多账号
+### 案例 3（模式 2）· ChatGPT 实时多账号 MCP + 人工接管
 
 用账号 A 创建 GitHub Issue，在同一条 `/live/...` 实时画面流上不断流切到账号 B 点赞回复，并支持一键 **Take Over** 人工接管。
 

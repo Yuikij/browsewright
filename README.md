@@ -36,7 +36,7 @@ Browsewright (Local Playwright + Multi-Account Isolated Sessions)
 
 Three real end-to-end workflows recorded on a local Browsewright instance — click play directly below (hosted via GitHub attachments, full 1080p MP4 downloads also available on the [`demo-media` release](https://github.com/Yuikij/browsewright/releases/tag/demo-media)).
 
-### Case 1 · Website → REST API
+### Case 1 (Mode 1) · Website → Typed REST API
 
 Prompt an agent to build & verify a parameterized live gold-price workflow, publish it as a REST endpoint, and invoke it live from Hoppscotch/Postman.
 
@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/a35d98d0-cda8-47ed-bbd6-670b9c572462
 
 Watch on [YouTube](https://youtu.be/VJkiz53dg8w) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/36aac693-97b3-47eb-a01d-38e94f993e8c) · [Download 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case1-web-to-api-en.mp4)
 
-### Case 2 · Multi-Site → Notion + Cron
+### Case 2 (Mode 1) · Multi-Site → Notion + Cron
 
 Scan Show HN → GitHub → write directly into a Notion form using your saved browser session (zero Notion API keys), scheduled daily at 09:00.
 
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/d9ca9f8d-839e-4f2d-aebd-908651b1dc50
 
 Watch on [YouTube](https://youtu.be/f_ubzkWaAc4) · [中文版视频 (Chinese)](https://github.com/user-attachments/assets/7aef8532-458c-49a5-bb4f-2459dcb8b741) · [Download 1080p MP4](https://github.com/Yuikij/browsewright/releases/download/demo-media/case2-cross-web-notion-en.mp4)
 
-### Case 3 · ChatGPT Custom MCP + Multi-Account
+### Case 3 (Mode 2) · ChatGPT Live Multi-Account MCP + Take Over
 
 Create a GitHub issue as Account A, switch live to Account B on the same `/live/...` stream to react & comment, and click **Take Over** anytime for manual control.
 
