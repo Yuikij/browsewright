@@ -137,7 +137,7 @@ docker run -d \
 
 ```shell
 # 固定安装某个版本：
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.9.1
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.0
 
 # 从源码检出构建安装：
 ./install.sh --from-source
@@ -148,7 +148,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh
 
 ```powershell
 # Windows 对应命令：
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.9.1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.0
 powershell -ExecutionPolicy Bypass -File install.ps1 -FromSource
 powershell -ExecutionPolicy Bypass -File install.ps1 -InstallDir D:\my-browsewright
 powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
@@ -316,7 +316,7 @@ node apps/server/dist/mcp/cli.js PROJECT_ID diagnose '{"runId":"RUN_ID"}'
 例如定义一个检查 frp 的脚本，URL 使用 `about:blank`、登录态留空，即可作为普通步骤加入任务：
 
 ```ts
-const check = await bw.shell("systemctl is-active frpc", { host: "cms223" })
+const check = await bw.shell("systemctl is-active frpc", { host: "prod-web" })
 expect(check.exitCode).toBe(0)
 expect(check.stdout.trim()).toBe("active")
 ```

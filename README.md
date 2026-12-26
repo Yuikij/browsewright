@@ -142,7 +142,7 @@ docker run -d \
 
 ```shell
 # Pin a specific release:
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.9.1
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.0
 
 # Build and install from a source checkout:
 ./install.sh --from-source
@@ -153,7 +153,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh
 
 ```powershell
 # Windows equivalents:
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.9.1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.0
 powershell -ExecutionPolicy Bypass -File install.ps1 -FromSource
 powershell -ExecutionPolicy Bypass -File install.ps1 -InstallDir D:\my-browsewright
 powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
@@ -338,7 +338,7 @@ node apps/server/dist/mcp/cli.js PROJECT_ID diagnose '{"runId":"RUN_ID"}'
 For a reusable service check, use script URL `about:blank` and no auth profile, then add the script as a workflow step:
 
 ```ts
-const check = await bw.shell("systemctl is-active frpc", { host: "cms223" })
+const check = await bw.shell("systemctl is-active frpc", { host: "prod-web" })
 expect(check.exitCode).toBe(0)
 expect(check.stdout.trim()).toBe("active")
 ```
