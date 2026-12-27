@@ -697,12 +697,9 @@ export function KnowledgeSection({ controller }: Props) {
           {toolbar}
         </div>
       ) : (
-        <PageHeader
-          eyebrow="Knowledge Base"
-          title={t("kb.title")}
-          description={t("kb.description")}
-          actions={toolbar}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {toolbar}
+        </div>
       )}
 
       {creating ? (

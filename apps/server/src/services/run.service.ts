@@ -750,7 +750,10 @@ export class RunService {
       [input.params??{},input.url??null,input.authProfileId??null,testCase.contract.response]):undefined
     if(invocation?.previous){
       if(invocation.conflict)return {ok:false,status:"key_conflict",errors:["Idempotency key already used for different input or contract"]}
-      const previous=this.db.getRun(invocation.previous)
+      let previous=this.db.getRun(invocation.previous)
+      if(previous&&(previous.status==="queued"||previous.status==="running")){
+        previous=await this.runStateService.waitForRunCompletion(previous.id)
+      }
       if(!previous||previous.status!=="passed"){
         return {ok:false,status:"review_required",runId:invocation.previous,errors:["Existing execution has no confirmed success. Review it before retrying."]}
       }

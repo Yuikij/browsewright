@@ -127,32 +127,50 @@ export const createCdpLiveStreamer = async (
     await startScreencast()
   }
 
+  let opQueue: Promise<void> = Promise.resolve()
+  const enqueue = (fn: () => Promise<void>) => {
+    const next = opQueue.catch(() => undefined).then(fn)
+    opQueue = next.catch(() => undefined)
+    return next
+  }
+
   return {
     stop: async () => {
       stopped = true
-      await stopScreencast()
-      await active?.session.detach().catch(() => undefined)
-      await onLiveViewportEvent({ type: "ended" })
+      await enqueue(async () => {
+        await stopScreencast()
+        await active?.session.detach().catch(() => undefined)
+        active = null
+        await onLiveViewportEvent({ type: "ended" })
+      })
     },
     setDemand: (next: boolean) => {
       if (stopped) return
       demand = next
-      void (next ? startScreencast() : stopScreencast())
+      void enqueue(async () => {
+        if (stopped) return
+        if (demand) await startScreencast()
+        else await stopScreencast()
+      })
     },
     rebind: async (target: Page) => {
       if (stopped || target.isClosed()) return
-      const previous = active
-      await stopScreencast(previous)
-      if (!(await bind(target))) {
-        active = previous // 新页建会话失败，保持旧绑定不动。
-        return
-      }
-      if (previous && previous.session !== active?.session) {
-        await previous.session.detach().catch(() => undefined)
-      }
-      if (demand) {
-        await startScreencast()
-      }
+      await enqueue(async () => {
+        if (stopped || target.isClosed()) return
+        const previous = active
+        await stopScreencast(previous)
+        if (!(await bind(target))) {
+          active = previous // 新页建会话失败，保持旧绑定不动。
+          if (demand && previous) await startScreencast()
+          return
+        }
+        if (previous && previous.session !== active?.session) {
+          await previous.session.detach().catch(() => undefined)
+        }
+        if (demand) {
+          await startScreencast()
+        }
+      })
     },
   }
 }

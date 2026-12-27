@@ -296,11 +296,24 @@ export const extractScriptBody = (code: string) => {
     return text.substring(1, text.length - 1).trim()
   }
 
+  const importSpans = sourceFile.statements
+    .filter((stmt) => ts.isImportDeclaration(stmt))
+    .map((stmt) => ({ start: stmt.getFullStart(), end: stmt.getEnd() }))
+  if (importSpans.length > 0) {
+    let stripped = ""
+    let cursor = 0
+    for (const span of importSpans) {
+      stripped += trimmed.slice(cursor, span.start)
+      cursor = span.end
+    }
+    stripped += trimmed.slice(cursor)
+    const cleaned = stripped.trim()
+    if (cleaned) return cleaned
+  }
+
   const lines = trimmed.split("\n")
-  const hasImports = lines.some((line) => /^\s*(import\s|const\s.*=\s*require\()/.test(line))
-  if (hasImports) {
-    const bodyLines = lines.filter((line) => !/^\s*import\s/.test(line) && !/^\s*const\s.*=\s*require\(/.test(line))
-    const joined = bodyLines.join("\n").trim()
+  if (lines.some((line) => /^\s*const\s.*=\s*require\(/.test(line))) {
+    const joined = lines.filter((line) => !/^\s*const\s.*=\s*require\(/.test(line)).join("\n").trim()
     if (joined) return joined
   }
 
@@ -362,7 +375,8 @@ export const instrumentPageActions = (
         return async (...args: Parameters<typeof page.keyboard.type>) => {
           await beforeAction()
           await logAccess("page.keyboard.type")
-          await appendActionLog(`脚本动作 · keyboard.type(${JSON.stringify(args[0] ?? "")})`)
+          const len = typeof args[0] === "string" ? args[0].length : 0
+          await appendActionLog(`脚本动作 · keyboard.type([redacted, len=${len}])`)
           return target.type(...args)
         }
       }
@@ -451,8 +465,10 @@ export const executeScriptInSession = async ({
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   })
   const body = transpileResult.outputText
-  run.logs.push(`[${new Date().toLocaleTimeString()}] 调试 · 提取脚本正文并转译为 JS:\n${body}`)
-  await onUpdate()
+  if (process.env.BROWSEWRIGHT_LOG_LEVEL === "debug") {
+    run.logs.push(`[${new Date().toLocaleTimeString()}] 调试 · 提取脚本正文并转译为 JS:\n${body}`)
+    await onUpdate()
+  }
 
   const instrumentedPage = instrumentPageActions(session.page, run, onUpdate, { waitIfPaused, signal })
   const human: HumanRuntime = {
@@ -1136,28 +1152,35 @@ export const executeScriptInSession = async ({
     await testChain
   }
 
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined
   const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error(`脚本执行超时（已超过 ${Math.round(timeoutMs / 1000)} 秒限制）`)), timeoutMs)
+    timeoutHandle = setTimeout(
+      () => reject(new Error(`脚本执行超时（已超过 ${Math.round(timeoutMs / 1000)} 秒限制）`)),
+      timeoutMs,
+    )
   })
 
   // 取消时不仅 race 出错，还主动关闭浏览器上下文，让正在执行的 Playwright 操作
   // （如 waitForSelector / click 的隐式等待）立即以 "Target closed" 抛错中止，避免等到其自身超时。
+  let abortListener: (() => void) | undefined
   const cancelPromise = new Promise<never>((_, reject) => {
     if (!signal) return
-    const abort = () => {
+    abortListener = () => {
       void session.context.close().catch(() => undefined)
       reject(new Error("Run cancelled"))
     }
     if (signal.aborted) {
-      abort()
+      abortListener()
       return
     }
-    signal.addEventListener("abort", abort, { once: true })
+    signal.addEventListener("abort", abortListener, { once: true })
   })
 
   try {
     await Promise.race([scriptExecution(), timeoutPromise, cancelPromise])
   } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle)
+    if (signal && abortListener) signal.removeEventListener("abort", abortListener)
     shellController.abort()
   }
   const executionShot = await captureStepScreenshot(session.page, run.id, session.runDir, `${screenshotFilePrefix}-finished.png`)

@@ -103,54 +103,54 @@ export interface ValidationResult {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** 把单个值按声明类型做轻度强转；返回 { value } 或 { error }。 */
+/** Coerce a single value according to the declared contract field type. */
 const coerceValue = (field: ContractField, raw: unknown): { value?: unknown; error?: string } => {
   switch (field.type) {
     case "string": {
       if (typeof raw === "string") return { value: raw }
       if (typeof raw === "number" || typeof raw === "boolean") return { value: String(raw) }
-      return { error: `参数 ${field.name} 应为 string` }
+      return { error: `Parameter "${field.name}" must be a string` }
     }
     case "number":
     case "integer": {
       let num: number
       if (typeof raw === "number") num = raw
       else if (typeof raw === "string" && raw.trim() !== "" && Number.isFinite(Number(raw))) num = Number(raw)
-      else return { error: `参数 ${field.name} 应为 ${field.type}` }
-      if (field.type === "integer" && !Number.isInteger(num)) return { error: `参数 ${field.name} 应为整数` }
+      else return { error: `Parameter "${field.name}" must be a ${field.type}` }
+      if (field.type === "integer" && !Number.isInteger(num)) return { error: `Parameter "${field.name}" must be an integer` }
       return { value: num }
     }
     case "boolean": {
       if (typeof raw === "boolean") return { value: raw }
       if (raw === "true") return { value: true }
       if (raw === "false") return { value: false }
-      return { error: `参数 ${field.name} 应为 boolean` }
+      return { error: `Parameter "${field.name}" must be a boolean` }
     }
     case "array": {
-      if (!Array.isArray(raw)) return { error: `参数 ${field.name} 应为 array` }
+      if (!Array.isArray(raw)) return { error: `Parameter "${field.name}" must be an array` }
       if (field.items) {
+        const coercedItems: unknown[] = []
         for (const item of raw) {
           const itemField: ContractField = { name: `${field.name}[]`, type: field.items.type }
           const result = coerceValue(itemField, item)
           if (result.error) return { error: result.error }
+          coercedItems.push(result.value)
         }
+        return { value: coercedItems }
       }
       return { value: raw }
     }
     case "object": {
-      if (!isPlainObject(raw)) return { error: `参数 ${field.name} 应为 object` }
+      if (!isPlainObject(raw)) return { error: `Parameter "${field.name}" must be an object` }
       return { value: raw }
     }
     default:
-      return { error: `参数 ${field.name} 类型未知: ${String(field.type)}` }
+      return { error: `Parameter "${field.name}" has unknown type: ${String(field.type)}` }
   }
 }
 
 /**
- * 按契约字段校验一组键值。入参网关与出参校验共用。
- * - 缺失且 required → 报错；缺失且有 default → 注入 default。
- * - 类型不符 → 报错；可轻度强转的（数字字符串、"true"/"false"）会被强转。
- * - enum 不在取值范围 → 报错。
+ * Validate a record against declared contract fields (shared by request & response gateways).
  */
 export const validateAgainstFields = (
   fields: ContractField[],
@@ -162,13 +162,15 @@ export const validateAgainstFields = (
 
   for (const field of fields) {
     const provided = Object.prototype.hasOwnProperty.call(source, field.name) ? source[field.name] : undefined
-    if (provided === undefined || provided === null || provided === "") {
+    const isMissing =
+      provided === undefined || provided === null || (provided === "" && field.type !== "string")
+    if (isMissing) {
       if (field.default !== undefined) {
         value[field.name] = field.default
         continue
       }
       if (field.required) {
-        errors.push(`缺少必填参数 ${field.name}`)
+        errors.push(`Missing required parameter "${field.name}"`)
       }
       continue
     }
@@ -178,7 +180,7 @@ export const validateAgainstFields = (
       continue
     }
     if (field.enum && !field.enum.includes(coerced.value as string | number)) {
-      errors.push(`参数 ${field.name} 取值必须是 [${field.enum.join(", ")}] 之一`)
+      errors.push(`Parameter "${field.name}" must be one of [${field.enum.join(", ")}]`)
       continue
     }
     value[field.name] = coerced.value

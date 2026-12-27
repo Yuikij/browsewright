@@ -15,7 +15,11 @@ const CATEGORY_STYLES: Record<string, string> = {
   账单: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
   资讯: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
   告警: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+  CSV: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  HTML: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
+  Report: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
 }
+const ALL_CATEGORY = "__all__"
 const categoryStyle = (c: string) =>
   CATEGORY_STYLES[c] ?? "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
 const timeLabel = (iso: string) => {
@@ -31,14 +35,14 @@ export function OutboxSection({ controller }: OutboxSectionProps) {
   const [revision, refresh] = useState(0)
   const [items, setItems] = useState<OutboxItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeCategory, setActiveCategory] = useState<string>("全部")
+  const [activeCategory, setActiveCategory] = useState<string>(ALL_CATEGORY)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
   useEffect(() => {
     const abort = new AbortController()
     setLoading(true)
     setItems([])
-    setActiveCategory("全部")
+    setActiveCategory(ALL_CATEGORY)
     setPreviewUrl(null)
     request<OutboxItem[]>(apiRoutes.outbox(scope), { signal: abort.signal })
       .then(({ data }) => {
@@ -59,7 +63,7 @@ export function OutboxSection({ controller }: OutboxSectionProps) {
     return [...counts.entries()]
   }, [items])
   const attentionCount = useMemo(() => items.filter((i) => i.attention).length, [items])
-  const filtered = activeCategory === "全部" ? items : items.filter((i) => i.category === activeCategory)
+  const filtered = activeCategory === ALL_CATEGORY ? items : items.filter((i) => i.category === activeCategory)
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,7 +93,7 @@ export function OutboxSection({ controller }: OutboxSectionProps) {
       </header>
 
       <div className="flex flex-wrap gap-2">
-        {[["全部", items.length] as const, ...categories].map(([cat, count]) => (
+        {[[ALL_CATEGORY, items.length] as const, ...categories].map(([cat, count]) => (
           <button
             key={cat}
             onClick={() => setActiveCategory(cat)}
@@ -99,7 +103,7 @@ export function OutboxSection({ controller }: OutboxSectionProps) {
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
             }`}
           >
-            {cat === "全部" ? t("outbox.all") : cat} {count}
+            {cat === ALL_CATEGORY ? t("outbox.all") : cat} {count}
           </button>
         ))}
       </div>

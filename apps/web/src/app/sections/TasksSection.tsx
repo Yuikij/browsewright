@@ -144,47 +144,40 @@ export function TasksSection({ controller }: TasksSectionProps) {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        eyebrow="Tasks"
-        title={t("tasks.pageTitle", { name: selectedProject.name })}
-        description={t("tasks.pageDescription")}
-        actions={
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/40 border border-border/60">
-              <button
-                type="button"
-                onClick={() => setViewMode("collections")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  viewMode === "collections"
-                    ? "bg-background text-foreground shadow-sm border border-border/40"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span className="material-symbols-outlined text-sm">table_chart</span>
-                {t("tasks.viewCollections")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("tasks")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  viewMode === "tasks"
-                    ? "bg-background text-foreground shadow-sm border border-border/40"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span className="material-symbols-outlined text-sm">list_alt</span>
-                {t("tasks.viewAllTasks")}
-              </button>
-            </div>
-            {viewMode === "tasks" ? (
-              <Button disabled={busy} onClick={startNewTaskDraft} className="rounded-xl shadow-sm">
-                <span className="material-symbols-outlined text-base">add</span>
-                {t("tasks.newTask")}
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/40 border border-border/60">
+          <button
+            type="button"
+            onClick={() => setViewMode("collections")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              viewMode === "collections"
+                ? "bg-background text-foreground shadow-sm border border-border/40"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span className="material-symbols-outlined text-sm">table_chart</span>
+            {t("tasks.viewCollections")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("tasks")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              viewMode === "tasks"
+                ? "bg-background text-foreground shadow-sm border border-border/40"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span className="material-symbols-outlined text-sm">list_alt</span>
+            {t("tasks.viewAllTasks")}
+          </button>
+        </div>
+        {viewMode === "tasks" ? (
+          <Button disabled={busy} onClick={startNewTaskDraft} className="rounded-xl shadow-sm">
+            <span className="material-symbols-outlined text-base">add</span>
+            {t("tasks.newTask")}
+          </Button>
+        ) : null}
+      </div>
 
       {viewMode === "collections" ? (
         <TaskCollectionsView

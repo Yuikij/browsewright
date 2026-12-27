@@ -87,12 +87,12 @@ export function SshHostsSettings() {
         <form className="mt-5 space-y-4" onSubmit={(event) => void initialize(event)}>
           <label className={labelClassName}>
             <span>{zh ? "连接名称（可选）" : "Connection name (optional)"}</span>
-            <input className={inputClassName} value={name} onChange={(event) => setName(event.target.value)} placeholder="cms223" disabled={saving} />
+            <input className={inputClassName} value={name} onChange={(event) => setName(event.target.value)} placeholder="prod-web" disabled={saving} />
           </label>
           <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3">
             <label className={labelClassName}>
               <span>{zh ? "主机地址" : "Host address"}</span>
-              <input required className={inputClassName} value={host} onChange={(event) => setHost(event.target.value)} placeholder="192.168.1.223" disabled={saving} />
+              <input required className={inputClassName} value={host} onChange={(event) => setHost(event.target.value)} placeholder="192.0.2.10" disabled={saving} />
             </label>
             <label className={labelClassName}>
               <span>{zh ? "端口" : "Port"}</span>

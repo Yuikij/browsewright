@@ -14,14 +14,16 @@ ARCHIVE="$DIST_DIR/browsewright-runner-$VERSION.tar.gz"
 
 cd "$ROOT_DIR"
 
-pnpm install --frozen-lockfile
-pnpm build
+if [ "${BROWSEWRIGHT_SKIP_BUILD:-0}" != "1" ]; then
+  pnpm install --frozen-lockfile
+  pnpm build
+fi
 
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/app/apps" "$STAGE_DIR/app/packages" "$STAGE_DIR/bin"
 
 cp package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json "$STAGE_DIR/app/"
-tar -cf - \
+COPYFILE_DISABLE=1 tar -cf - \
   --exclude="node_modules" \
   --exclude="src" \
   --exclude=".turbo" \
@@ -50,6 +52,18 @@ INSTALL_ROOT="$(cd "$HERE/.." && pwd)"
 SERVICE_NAME="${BROWSEWRIGHT_SERVICE_NAME:-browsewright-runner}"
 LAUNCHD_LABEL="com.browsewright.runner"
 OS="$(uname -s)"
+
+# Prefer bundled Node/pnpm and Linux system config when present.
+if [ -x "$INSTALL_ROOT/node/bin/node" ]; then
+  export NODE_BIN="${NODE_BIN:-$INSTALL_ROOT/node/bin/node}"
+  export PATH="$INSTALL_ROOT/node/bin:$PATH"
+fi
+if [ -d "$INSTALL_ROOT/tools" ]; then
+  export PATH="$INSTALL_ROOT/tools:$PATH"
+fi
+if [ -z "${BROWSEWRIGHT_CONFIG_FILE:-}" ] && [ "$OS" = "Linux" ] && [ -f "/etc/browsewright/runner.env" ]; then
+  export BROWSEWRIGHT_CONFIG_FILE="/etc/browsewright/runner.env"
+fi
 
 ensure_pnpm() {
   if command -v pnpm >/dev/null 2>&1; then
@@ -83,8 +97,11 @@ svc() {
         ;;
       stop) launchctl bootout "$target" ;;
       restart)
-        launchctl bootout "$target" >/dev/null 2>&1 || true
-        launchctl bootstrap "gui/$(id -u)" "$plist"
+        launchctl kickstart -k "$target" 2>/dev/null || {
+          launchctl bootout "$target" >/dev/null 2>&1 || true
+          sleep 1
+          launchctl bootstrap "gui/$(id -u)" "$plist"
+        }
         ;;
       enable)
         launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist"
@@ -93,12 +110,16 @@ svc() {
       logs) exec tail -f "$INSTALL_ROOT/logs/runner.log" ;;
     esac
   elif has_systemd; then
+    local ctl="systemctl"
+    if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+      ctl="sudo systemctl"
+    fi
     case "$action" in
       status) systemctl status "$SERVICE_NAME" --no-pager ;;
-      stop) sudo systemctl stop "$SERVICE_NAME" ;;
-      restart) sudo systemctl restart "$SERVICE_NAME" ;;
-      enable) sudo systemctl enable --now "$SERVICE_NAME" ;;
-      disable) sudo systemctl disable --now "$SERVICE_NAME" ;;
+      stop) $ctl stop "$SERVICE_NAME" ;;
+      restart) $ctl restart "$SERVICE_NAME" ;;
+      enable) $ctl enable --now "$SERVICE_NAME" ;;
+      disable) $ctl disable --now "$SERVICE_NAME" ;;
       logs) exec journalctl -u "$SERVICE_NAME" -f ;;
     esac
   else
@@ -112,7 +133,6 @@ case "${1:-start}" in
     entry=index
     if [ "$1" = ops ]; then entry=cli; fi
     shift
-    if [ -x "$INSTALL_ROOT/node/bin/node" ]; then NODE_BIN="$INSTALL_ROOT/node/bin/node"; fi
     exec "${NODE_BIN:-node}" "$APP_DIR/apps/server/dist/mcp/$entry.js" "$@"
     ;;
   start)
@@ -127,37 +147,23 @@ case "${1:-start}" in
     ensure_pnpm
     pnpm install --prod --frozen-lockfile
     ;;
-  register)
-    shift || true
-    token=""
-    cloud_url=""
-    while [ "$#" -gt 0 ]; do
-      case "$1" in
-        --token)
-          token="${2:-}"
-          shift 2
-          ;;
-        --cloud-url)
-          cloud_url="${2:-}"
-          shift 2
-          ;;
-        *)
-          shift
-          ;;
-      esac
-    done
-    if [ -z "$token" ]; then
-      echo "usage: browsewright-runner register --token <device-token>" >&2
-      exit 1
-    fi
-    mkdir -p "${BROWSEWRIGHT_CONFIG_DIR:-$HOME/.browsewright}"
-    {
-      printf 'BROWSEWRIGHT_DEVICE_TOKEN=%s\n' "$token"
-      if [ -n "$cloud_url" ]; then
-        printf 'BROWSEWRIGHT_CLOUD_URL=%s\n' "$cloud_url"
-      fi
-    } > "${BROWSEWRIGHT_CONFIG_DIR:-$HOME/.browsewright}/runner.env"
-    echo "Browsewright Runner device token saved."
+  help|-h|--help)
+    cat <<'USAGE'
+usage: browsewright-runner <command>
+
+commands:
+  mcp [--project|--workspace|--inspect|--operate|--propose|--published PROJECT_ID]   stdio workspace, management or business tools
+  ops PROJECT_ID COMMAND [JSON]          local management CLI
+  start          run the runner in the foreground
+  status         show service status (launchd/systemd)
+  stop           stop the service
+  restart        restart the service
+  logs           follow service logs
+  enable         enable the service and start it on boot/login
+  disable        disable the service
+  install-deps   reinstall production dependencies
+USAGE
+    exit 0
     ;;
   *)
     cat >&2 <<'USAGE'
@@ -173,7 +179,6 @@ commands:
   logs           follow service logs
   enable         enable the service and start it on boot/login
   disable        disable the service
-  register       save cloud device token (--token <t> [--cloud-url <url>])
   install-deps   reinstall production dependencies
 USAGE
     exit 1
@@ -185,5 +190,5 @@ chmod +x "$STAGE_DIR/bin/browsewright-runner" "$STAGE_DIR/app/scripts/start-runn
 # perl -i works on both GNU/Linux and macOS (BSD sed -i needs a suffix arg)
 find "$STAGE_DIR" -type f \( -name "*.sh" -o -name "browsewright-runner" \) -exec perl -i -pe 's/\r$//' {} +
 
-tar -C "$DIST_DIR" -czf "$ARCHIVE" "browsewright-runner-$VERSION"
+COPYFILE_DISABLE=1 tar -C "$DIST_DIR" -czf "$ARCHIVE" "browsewright-runner-$VERSION"
 echo "Created $ARCHIVE"

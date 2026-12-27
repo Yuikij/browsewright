@@ -71,26 +71,19 @@ export function RunsList({
 }: RunsListProps) {
   return (
     <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        eyebrow="Execution Center"
-        title={t("runs.title")}
-        description={t("runs.pageDescription")}
-        actions={
-          <div className="flex flex-wrap items-center gap-3">
-            {taskRuns.length > 0 || standaloneCount > 0 ? (
-              <Button
-                disabled={busy || hasActiveExecution}
-                onClick={onClearRuns}
-                variant="ghost"
-                className="rounded-xl border border-border hover:bg-secondary/60 text-xs h-9 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-base">delete_sweep</span>
-                {t("runs.clearCompletedHistory")}
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
+      {taskRuns.length > 0 || standaloneCount > 0 ? (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Button
+            disabled={busy || hasActiveExecution}
+            onClick={onClearRuns}
+            variant="ghost"
+            className="rounded-xl border border-border hover:bg-secondary/60 text-xs h-9 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-base">delete_sweep</span>
+            {t("runs.clearCompletedHistory")}
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-4">
         <Card className="border-border/40 bg-card/60 backdrop-blur-md shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
@@ -126,7 +119,7 @@ export function RunsList({
           </div>
           <CardContent className="space-y-1 py-5">
             <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">{t("runs.statFailedSubRuns")}</p>
-            <strong className="text-3xl font-bold text-rose-600 dark:text-rose-450 font-mono">{executionFailCount}</strong>
+            <strong className="text-3xl font-bold text-rose-600 dark:text-rose-400 font-mono">{executionFailCount}</strong>
           </CardContent>
         </Card>
       </div>

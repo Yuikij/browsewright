@@ -1,5 +1,9 @@
+import { createHash } from "node:crypto"
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite"
 import type { AuthUser } from "../../auth.js"
+
+const hashSessionToken = (token: string) =>
+  `sha256:${createHash("sha256").update(token, "utf8").digest("hex")}`
 
 const typedRows = <TRow>(rows: Record<string, SQLOutputValue>[]): TRow[] => rows as unknown as TRow[]
 const typedRow = <TRow>(row: Record<string, SQLOutputValue> | undefined): TRow | undefined => row as TRow | undefined
@@ -50,11 +54,11 @@ export const findUserById = (db: DatabaseSync, id: string) =>
 
 export const createUserSession = (db: DatabaseSync, input: { token: string; userId: string; expiresAt: string; now: string }) => {
   db.prepare("INSERT INTO user_sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-    .run(input.token, input.userId, input.expiresAt, input.now)
+    .run(hashSessionToken(input.token), input.userId, input.expiresAt, input.now)
 }
 
 export const deleteUserSession = (db: DatabaseSync, token: string) => {
-  db.prepare("DELETE FROM user_sessions WHERE token = ?").run(token)
+  db.prepare("DELETE FROM user_sessions WHERE token = ? OR token = ?").run(hashSessionToken(token), token)
 }
 
 export const deleteExpiredUserSessions = (db: DatabaseSync, now: string) => {
@@ -66,7 +70,7 @@ export const findUserBySessionToken = (db: DatabaseSync, token: string, now: str
     SELECT users.*, user_sessions.token, user_sessions.expires_at, user_sessions.created_at
     FROM user_sessions
     JOIN users ON users.id = user_sessions.user_id
-    WHERE user_sessions.token = ? AND user_sessions.expires_at > ?
-  `).get(token, now))
+    WHERE (user_sessions.token = ? OR user_sessions.token = ?) AND user_sessions.expires_at > ?
+  `).get(hashSessionToken(token), token, now))
   return row ? mapUser(row) : undefined
 }

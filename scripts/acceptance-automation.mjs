@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { once } from "node:events"
 import { join } from "node:path"
 import { createServer } from "node:net"
+import { request as httpRequest } from "node:http"
 import { setTimeout as delay } from "node:timers/promises"
 import { createRequire } from "node:module"
 import { DatabaseSync } from "node:sqlite"
@@ -687,14 +688,57 @@ try {
   console.log("PASS failed publish rejected, verified revisions, task and API pins, stale release and rollback")
   const grants = project + "/access"
   const grantOrigin = "http://192.0.2.1:8787"
-  const grantResponse = await fetch(base + "/api/" + grants, {
+  const blockedGrant = await fetch(base + "/api/" + grants, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: grantOrigin },
     body: JSON.stringify({ scope: "inspect" }),
   })
-  assert.equal(grantResponse.status, 200)
-  assert.equal(grantResponse.headers.get("access-control-allow-origin"), grantOrigin)
-  const read = (await grantResponse.json()).data
+  assert.equal(blockedGrant.status, 403, "cross-origin admin request must be blocked")
+
+  const publicInvokeCors = await fetch(base + "/api/test-cases/" + caseId + "/invoke", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://hoppscotch.io" },
+    body: JSON.stringify({ params: {} }),
+  })
+  assert.equal(publicInvokeCors.status, 200)
+  assert.equal(publicInvokeCors.headers.get("access-control-allow-origin"), "https://hoppscotch.io")
+  assert.equal(publicInvokeCors.headers.get("access-control-allow-credentials"), null)
+
+  // Path traversal checks (C1) — send unnormalized path on the wire (like curl --path-as-is)
+  const rawStatus = (method, rawPath) =>
+    new Promise((resolveStatus, rejectReq) => {
+      const req = httpRequest({ hostname: "127.0.0.1", port, method, path: rawPath }, (res) => {
+        res.resume()
+        resolveStatus(res.statusCode)
+      })
+      req.on("error", rejectReq)
+      req.end()
+    })
+  assert.equal(await rawStatus("GET", "/api/projects/%2e%2e/knowledge/raw/browsewright.db"), 400)
+  assert.equal(await rawStatus("DELETE", "/api/projects/%2e%2e"), 400)
+  await api("projects", { id: "../evil", name: "evil", description: "evil" }, 400)
+
+  // Auth profile secret redaction check (C3)
+  const tempProfile = await api(project + "/auth-profiles", { name: "redact_check", url: base + "/demo/orders.html" })
+  await api("auth-profiles/" + tempProfile.id + "/import", {
+    projectId,
+    storageStateJson: JSON.stringify({ cookies: [{ name: "s", value: "supersecret", domain: "127.0.0.1", path: "/" }], origins: [] }),
+  })
+  const profilesListJson = JSON.stringify(await api(project + "/auth-profiles"))
+  const dashboardJson = JSON.stringify(await api("dashboard?projectId=" + projectId))
+  assert(!profilesListJson.includes("storageStateJson") && !profilesListJson.includes("supersecret"), "auth-profiles leaked cookies")
+  assert(!dashboardJson.includes("storageStateJson") && !dashboardJson.includes("supersecret"), "dashboard leaked cookies")
+  await fetch(base + "/api/auth-profiles/" + tempProfile.id, { method: "DELETE" })
+
+  // Forwarded tunnel request denied admin pairing even when authEnabled=false
+  const tunnelPairing = await fetch(base + "/api/browser-mcp/pairing", {
+    method: "POST",
+    headers: { "x-forwarded-for": "203.0.113.9", host: "demo.trycloudflare.com" },
+  })
+  assert.equal(tunnelPairing.status, 401, "proxied/tunnel admin API must be rejected when auth is off")
+  console.log("PASS security hardening (CORS/CSRF 403, /invoke CORS, traversal 400, cookie redaction, tunnel 401)")
+
+  const read = await api(grants, { scope: "inspect" })
   assert.equal(read.expiresAt, null)
   const propose = await api(grants, { scope: "propose" })
   const op = await api(grants, { scope: "operate" })
@@ -837,7 +881,42 @@ try {
   assert.match(report.headers.get("cache-control"), /no-store/)
   assert.match(report.headers.get("content-security-policy"), /sandbox/)
   assert.match(await report.text(), /Total 60/)
-  console.log("PASS protected artifacts require a session when login is enabled")
+
+  // Capability-token share link (/r/lnk_...) works under authEnabled=true
+  const shareTaskForAuth = await api("tasks", {
+    projectId,
+    name: "auth_share_link_test",
+    items: [{ caseId }],
+  }).catch(() => null)
+  // Create via authenticated fetch since api() has no cookie
+  const authPost = async (path, body) => {
+    const r = await fetch(base + "/api/" + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(body),
+    })
+    assert.equal(r.status, 200, `auth POST ${path} failed: ${r.status}`)
+    return (await r.json()).data
+  }
+  assert.equal(shareTaskForAuth, null, "unauthenticated task create must fail")
+  const authedLink = await authPost("tasks/" + taskId + "/links", { label: "auth-cap" })
+  const openedCap = await api("task-links/" + authedLink.id + "/open", {})
+  assert(openedCap.taskRun?.id, "capability link should trigger a taskRun")
+  let capRun
+  for (let i = 0; i < 100; i++) {
+    const r = await fetch(base + "/api/task-runs/" + openedCap.taskRun.id + "?linkId=" + authedLink.id)
+    capRun = (await r.json()).data
+    if (["passed", "failed"].includes(capRun?.status)) break
+    await delay(150)
+  }
+  assert.equal(capRun.status, "passed")
+  const capChild = (await (await fetch(base + "/api/runs/" + capRun.runIds[0] + "?linkId=" + authedLink.id)).json()).data
+  const capArtifact = capChild.artifacts.find((a) => a.url)
+  if (capArtifact) {
+    assert.equal((await fetch(base + capArtifact.url)).status, 401, "direct artifact without linkId must be 401")
+    assert.equal((await fetch(base + capArtifact.url + "?linkId=" + authedLink.id)).status, 200, "artifact with valid linkId must be 200")
+  }
+  console.log("PASS protected artifacts require a session and capability links (/r/lnk_...) work scoped under auth")
 } finally {
   await Promise.allSettled(clients.map((c) => c.close()))
   await stop()

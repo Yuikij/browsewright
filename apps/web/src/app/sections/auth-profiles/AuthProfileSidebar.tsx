@@ -1,5 +1,5 @@
 import type { AuthProfile } from "@browsewright/shared"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 
 export function AuthProfileSidebar({
   profiles,
@@ -60,7 +60,7 @@ export function AuthProfileSidebar({
                 <p className="mt-1 text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">{profile.description}</p>
               ) : null}
               <p className="mt-1 text-[10px] text-muted-foreground font-mono truncate" title={profile.url}>
-                {profile.url || "未设置 URL"}
+                {profile.url || (lang === "zh" ? "未设置 URL" : "No URL set")}
               </p>
             </div>
           )

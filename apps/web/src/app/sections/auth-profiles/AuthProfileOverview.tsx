@@ -4,7 +4,7 @@ import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card"
 import { formatDateTime } from "../../utils"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 import type { ActiveRefresh } from "./useAuthProfilesState"
 
 export function StatusTile({
@@ -189,7 +189,7 @@ export function PostLoginUrlEditor({
 
       {!editing ? (
         <p className="mt-0.5 text-[11px] font-mono text-foreground/90 break-all leading-relaxed">
-          {effective ?? <span className="text-muted-foreground italic">{profile.url || "未设置"}</span>}
+          {effective ?? <span className="text-muted-foreground italic">{profile.url || (lang === "zh" ? "未设置" : "Not set")}</span>}
         </p>
       ) : (
         <div className="mt-1 space-y-1.5">
@@ -290,8 +290,8 @@ export function AuthProfileOverview({
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-semibold tracking-tight">{profile.name}</h3>
-            {profile.needsStealth ? <Badge tone="warning">反检测有头</Badge> : null}
-            {profile.usePersistentProfile !== false ? <Badge tone="info">持久目录</Badge> : <Badge tone="default">临时上下文</Badge>}
+            {profile.needsStealth ? <Badge tone="warning">{lang === "zh" ? "反检测有头" : "Stealth"}</Badge> : null}
+            {profile.usePersistentProfile !== false ? <Badge tone="info">{lang === "zh" ? "持久目录" : "Persistent"}</Badge> : <Badge tone="default">{lang === "zh" ? "临时上下文" : "Ephemeral"}</Badge>}
           </div>
           {profile.description ? (
             <p className="text-sm text-muted-foreground max-w-2xl">{profile.description}</p>
@@ -326,22 +326,22 @@ export function AuthProfileOverview({
       {/* Summary tiles */}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatusTile
-          label="绑定 URL"
+          label={lang === "zh" ? "绑定 URL" : "Bound URL"}
           tone={profile.url ? "info" : "warning"}
-          value={profile.url || "未设置"}
+          value={profile.url || (lang === "zh" ? "未设置" : "Not set")}
           hint={`profileId · ${profile.id}`}
         />
         <StatusTile
-          label="会话状态"
+          label={lang === "zh" ? "会话状态" : "Session State"}
           tone={hasState ? "success" : "danger"}
           value={hasState ? (profile.storageStateSummary ? `${profile.storageStateSummary.cookieCount} cookie · ${profile.storageStateSummary.originCount} origin` : t("auth.injected")) : t("auth.notCollected")}
-          hint={profile.lastRefreshedAt ? `更新于 ${formatDateTime(profile.lastRefreshedAt)}` : "点击下方按钮采集登录态"}
+          hint={profile.lastRefreshedAt ? (lang === "zh" ? `更新于 ${formatDateTime(profile.lastRefreshedAt)}` : `Updated ${formatDateTime(profile.lastRefreshedAt)}`) : (lang === "zh" ? "点击下方按钮采集登录态" : "Use the actions below to capture session")}
         />
         <StatusTile
-          label="自动登录脚本"
+          label={lang === "zh" ? "自动登录脚本" : "Auto-login Script"}
           tone="default"
-          value={caseLabel ?? "未绑定（可选）"}
-          hint={profile.sourceCaseId ? "可点击运行脚本刷新" : "仅使用 CDP / 手动登录即可"}
+          value={caseLabel ?? (lang === "zh" ? "未绑定（可选）" : "None (optional)")}
+          hint={profile.sourceCaseId ? (lang === "zh" ? "可点击运行脚本刷新" : "Run script to refresh session") : (lang === "zh" ? "仅使用 CDP / 手动登录即可" : "Use CDP or manual login")}
         />
       </div>
 
@@ -350,10 +350,12 @@ export function AuthProfileOverview({
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <span className="material-symbols-outlined text-base text-muted-foreground">key</span>
-            会话采集与管理
+            {lang === "zh" ? "会话采集与管理" : "Session Capture & Management"}
           </CardTitle>
           <CardDescription className="text-[11px] leading-relaxed">
-            每个登录态 1:1 绑定一个 URL 与独立的浏览器目录。在工作流步骤中切换登录态时，会自动联动切换目标 URL。
+            {lang === "zh"
+              ? "每个登录态 1:1 绑定一个 URL 与独立的浏览器目录。在工作流步骤中切换登录态时，会自动联动切换目标 URL。"
+              : "Each profile binds one URL to an isolated browser directory. Switching profiles in a workflow step automatically updates the target URL."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -364,7 +366,7 @@ export function AuthProfileOverview({
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-foreground truncate">{profile.name}</p>
                   <p className="text-[10px] font-mono text-muted-foreground truncate" title={profile.url}>
-                    {profile.url || "未设置 URL（CDP 采集时可自动回填）"}
+                    {profile.url || (lang === "zh" ? "未设置 URL（CDP 采集时可自动回填）" : "No URL set (auto-filled on CDP capture)")}
                   </p>
                 </div>
               </div>
@@ -379,7 +381,7 @@ export function AuthProfileOverview({
                       setCdpMessage(null)
                     }}
                     disabled={busy || cdpBusy}
-                    title="从本机已开启远程调试端口的 Chrome 直接采集登录态"
+                    title={lang === "zh" ? "从本机已开启远程调试端口的 Chrome 直接采集登录态" : "Capture session directly from a local Chrome with remote debugging enabled"}
                   >
                     <span className="material-symbols-outlined text-sm mr-0.5">sync</span>
                     Chrome (CDP)
@@ -416,7 +418,7 @@ export function AuthProfileOverview({
               <div className="mt-3 rounded-lg border border-border/50 bg-background/60 p-3 space-y-2 text-xs">
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] font-medium text-muted-foreground">本机 Chrome CDP 地址</span>
+                    <span className="text-[10px] font-medium text-muted-foreground">{lang === "zh" ? "本机 Chrome CDP 地址" : "Local Chrome CDP URL"}</span>
                     <input
                       className="w-full rounded-md border border-border/70 bg-background px-2 py-1 font-mono text-[11px]"
                       value={cdpUrl}
@@ -425,12 +427,12 @@ export function AuthProfileOverview({
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[10px] font-medium text-muted-foreground">限定域名（可选，逗号分隔）</span>
+                    <span className="text-[10px] font-medium text-muted-foreground">{lang === "zh" ? "限定域名（可选，逗号分隔）" : "Filter domains (optional, comma-separated)"}</span>
                     <input
                       className="w-full rounded-md border border-border/70 bg-background px-2 py-1 font-mono text-[11px]"
                       value={cdpDomains}
                       onChange={(e) => setCdpDomains(e.target.value)}
-                      placeholder="留空自动匹配绑定 URL 域名"
+                      placeholder={lang === "zh" ? "留空自动匹配绑定 URL 域名" : "Leave blank to match bound URL domain"}
                     />
                   </label>
                 </div>
@@ -441,7 +443,9 @@ export function AuthProfileOverview({
                         {cdpMessage.text}
                       </span>
                     ) : (
-                      "只读取匹配域名的 Cookie 与 localStorage，不会关闭你的浏览器。"
+                      lang === "zh"
+                        ? "只读取匹配域名的 Cookie 与 localStorage，不会关闭你的浏览器。"
+                        : "Reads matching cookies and localStorage without closing your browser."
                     )}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -465,7 +469,9 @@ export function AuthProfileOverview({
                           const res = await onImportCdp(cdpUrl.trim(), domains.length > 0 ? domains : undefined)
                           setCdpMessage({
                             kind: "ok",
-                            text: `已导入 ${res.cookieCount} cookie / ${res.originCount} origin（${res.domains.join(", ")}）`,
+                            text: lang === "zh"
+                              ? `已导入 ${res.cookieCount} cookie / ${res.originCount} origin（${res.domains.join(", ")}）`
+                              : `Imported ${res.cookieCount} cookies / ${res.originCount} origins (${res.domains.join(", ")})`,
                           })
                         } catch (err) {
                           setCdpMessage({
@@ -477,7 +483,7 @@ export function AuthProfileOverview({
                         }
                       }}
                     >
-                      {cdpBusy ? "采集中…" : "采集并导入"}
+                      {cdpBusy ? (lang === "zh" ? "采集中…" : "Capturing…") : (lang === "zh" ? "采集并导入" : "Capture & Import")}
                     </Button>
                   </div>
                 </div>

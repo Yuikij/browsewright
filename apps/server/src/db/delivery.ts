@@ -41,6 +41,13 @@ export function fail(statusCode: number, message: string): never {
   throw Object.assign(new Error(message), { statusCode })
 }
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
+const canonicalJson = (value: unknown): string => {
+  if (value === null || typeof value !== "object") return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
+  const obj = value as Record<string, unknown>
+  const keys = Object.keys(obj).sort()
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`
+}
 const now = () => new Date().toISOString()
 const select = (c: TestCase) => ({
   id: c.id,
@@ -142,7 +149,7 @@ export class Delivery {
   }
   invocation(scope: string, key: string, caseId: string, payload: unknown) {
     const requestKey = digest(JSON.stringify([scope, caseId, key]))
-    const inputHash = digest(JSON.stringify(payload))
+    const inputHash = digest(canonicalJson(payload))
     const row = this.sql.prepare("SELECT run_id,input_hash FROM run_checks WHERE request_key=?").get(requestKey)
     return {
       requestKey,
@@ -150,6 +157,9 @@ export class Delivery {
       conflict: !!row && row.input_hash !== inputHash,
       previous: row ? String(row.run_id) : undefined,
     }
+  }
+  deleteRunChecks(runId: string) {
+    this.sql.prepare("DELETE FROM run_checks WHERE run_id=?").run(runId)
   }
   record(
     id: string,

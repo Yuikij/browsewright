@@ -6,7 +6,8 @@ import { request } from "../../api"
 import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { inputClassName } from "../../components/ui/field"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
+import { copyTextToClipboard } from "../../utils"
 
 interface ContractDoc {
   testCaseId: string
@@ -351,17 +352,18 @@ export function CaseApiPanel({ selectedCase }: { selectedCase: TestCase }) {
           </code>
           <button
             className="shrink-0 p-1.5 rounded-lg hover:bg-secondary/40 text-muted-foreground"
-            onClick={() => {
-              navigator.clipboard.writeText(invokeUrl)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
+            onClick={async () => {
+              if (await copyTextToClipboard(invokeUrl)) {
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
+              }
             }}
           >
             <span className="material-symbols-outlined text-sm">{copied ? "check" : "content_copy"}</span>
           </button>
           <a
             className="shrink-0 p-1.5 rounded-lg hover:bg-secondary/40 text-muted-foreground"
-            href={`${apiBase}${apiRoutes.testCases.apiDoc(testCaseId)}`}
+            href={`${apiBase}${apiRoutes.testCases.apiDoc(testCaseId)}?lang=${lang}`}
             target="_blank"
             rel="noreferrer"
             title={t("cases.openApiDocTitle")}
@@ -451,7 +453,7 @@ export function CaseApiPanel({ selectedCase }: { selectedCase: TestCase }) {
                 className={`${inputClassName} h-8 text-xs font-mono flex-1 min-w-[200px]`}
                 value={invokeUrlOverride}
                 onChange={(e) => setInvokeUrlOverride(e.target.value)}
-                placeholder="可选 URL 覆盖（留空使用脚本 / 登录态默认 URL）"
+                placeholder={lang === "zh" ? "可选 URL 覆盖（留空使用脚本 / 登录态默认 URL）" : "Optional URL override (defaults to case / auth profile URL)"}
               />
               <Button size="sm" disabled={invoking} onClick={invoke}>
                 <span className="material-symbols-outlined text-sm">send</span>

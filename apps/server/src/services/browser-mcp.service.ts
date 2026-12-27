@@ -38,7 +38,7 @@ import {
   type UpstreamToolDescriptor,
 } from "./browser-mcp-catalog.js"
 import { BrowserMcpError, confineArguments } from "./browser-mcp-policy.js"
-import { appOrigin, createId, dataDir, resolvePersistentProfileDir } from "./common.js"
+import { appOrigin, assertHttpOrBlankUrl, createId, dataDir, resolvePersistentProfileDir, SAFE_ID_REGEX } from "./common.js"
 
 const SETTING_KEY = "browser_mcp_config"
 const WINDOW_SIZE = { width: 1440, height: 960 }
@@ -48,6 +48,18 @@ const MAX_RESULT_BYTES = 2_000_000
 const MAX_IMAGE_BYTES = 1_500_000
 const MAX_ACTIONS = 50
 const LIVE_LINK_TOOLS = new Set(["new_page", "navigate_page", "list_pages"])
+const READ_ONLY_BROWSER_TOOLS = new Set([
+  "list_pages",
+  "take_snapshot",
+  "take_screenshot",
+  "list_console_messages",
+  "get_console_message",
+  "list_network_requests",
+  "get_network_request",
+  "get_css_styles",
+  "get_live_view_url",
+  "list_auth_profiles",
+])
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -72,6 +84,8 @@ export interface BrowserMcpInteraction {
     | "pointermove"
     | "pointerup"
     | "select_page"
+    | "takeover"
+  active?: boolean
   url?: string
   x?: number
   y?: number
@@ -248,6 +262,8 @@ export class BrowserMcpService {
   private session: SessionRuntime | null = null
   private starting: Promise<SessionRuntime> | null = null
   private lifecycleQueue: Promise<unknown> = Promise.resolve()
+  private inFlightCalls = new Set<Promise<unknown>>()
+  private takeoverHolders = new Map<string, Set<string>>()
   private toolsCache: BrowserMcpTool[] | null = null
   private lastError?: string
   private generation = 0
@@ -272,6 +288,30 @@ export class BrowserMcpService {
     const next = this.lifecycleQueue.catch(() => undefined).then(task)
     this.lifecycleQueue = next.catch(() => undefined)
     return next
+  }
+
+  private async waitForInFlightCalls(timeoutMs = 15_000): Promise<void> {
+    if (this.inFlightCalls.size === 0) return
+    await Promise.race([
+      Promise.allSettled([...this.inFlightCalls]),
+      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+    ])
+  }
+
+  public releaseTakeoverHolder(token: string, holderId: string): void {
+    const holders = this.takeoverHolders.get(token)
+    if (!holders) return
+    holders.delete(holderId)
+    if (holders.size === 0) {
+      this.takeoverHolders.delete(token)
+    }
+    if (this.session && this.session.liveToken === token) {
+      this.broadcastState(this.session)
+    }
+  }
+
+  private isTakeoverActive(token: string): boolean {
+    return (this.takeoverHolders.get(token)?.size ?? 0) > 0
   }
 
   public async releaseForAuthProfile(authProfileId: string): Promise<void> {
@@ -391,22 +431,25 @@ export class BrowserMcpService {
   public async callTool(
     name: string,
     args: Record<string, unknown>,
-    opts: { publicOrigin?: string; principal?: string },
+    opts: { publicOrigin?: string; principal?: string; grantProjectId?: string },
   ): Promise<BrowserMcpCallResult> {
     const cfg = this.requireEnabled()
-    if (opts.publicOrigin) {
-      this.lastPublicOrigin = opts.publicOrigin.replace(/\/+$/, "")
-    }
     const effectiveOrigin = (opts.publicOrigin || this.lastPublicOrigin || appOrigin).replace(/\/+$/, "")
+    if (opts.publicOrigin && !this.lastPublicOrigin) {
+      this.lastPublicOrigin = effectiveOrigin
+    }
 
     // list_auth_profiles does NOT require launching Chromium
     if (name === LIST_AUTH_PROFILES_TOOL_NAME) {
-      const projectIdFilter = typeof args.projectId === "string" && args.projectId.trim() ? args.projectId.trim() : undefined
+      const projectIdFilter =
+        opts.grantProjectId ||
+        (typeof args.projectId === "string" && args.projectId.trim() ? args.projectId.trim() : undefined)
       const queryFilter = typeof args.query === "string" && args.query.trim() ? args.query.trim().toLowerCase() : undefined
       const projectNames = new Map(this.db.listProjects().map((p) => [p.id, p.name]))
       const profiles = this.db
         .listAllAuthProfiles()
         .filter((p) => {
+          if (opts.grantProjectId && p.projectId !== opts.grantProjectId) return false
           if (projectIdFilter && p.projectId !== projectIdFilter) return false
           if (queryFilter) {
             const hay = `${p.name} ${p.description ?? ""} ${p.url ?? ""} ${p.postLoginUrl ?? ""}`.toLowerCase()
@@ -445,13 +488,31 @@ export class BrowserMcpService {
 
     // use_auth_profile switches Chromium profile while keeping the same Live View token/streams alive
     if (name === USE_AUTH_PROFILE_TOOL_NAME) {
-      return this.handleUseAuthProfile(args, cfg, effectiveOrigin)
+      if (this.session && this.isTakeoverActive(this.session.liveToken)) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Human Take Over is active in Browsewright Live View. Ask the user to click 'Release Control' when finished, then retry." }],
+        }
+      }
+      return this.handleUseAuthProfile(args, cfg, effectiveOrigin, opts.grantProjectId)
     }
 
     const session = await this.ensureSession(effectiveOrigin)
     session.publicOrigin = effectiveOrigin
     session.lastActivityAt = Date.now()
     const liveUrl = `${effectiveOrigin}/live/${session.liveToken}`
+
+    if (this.isTakeoverActive(session.liveToken) && !READ_ONLY_BROWSER_TOOLS.has(name)) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: "Human Take Over is active in Browsewright Live View. Ask the user to click 'Release Control' when finished, then retry.",
+          },
+        ],
+      }
+    }
 
     if (name === LIVE_VIEW_TOOL_NAME) {
       await this.syncPages(session)
@@ -500,13 +561,16 @@ export class BrowserMcpService {
     this.pushAction(session, action)
     const startedMs = Date.now()
 
+    let callPromise: Promise<unknown> | undefined
     try {
       const safeArgs = confineArguments(this.scratchDir, tool.inputSchema, args)
-      const raw = await session.client.callTool(
+      callPromise = session.client.callTool(
         { name, arguments: safeArgs },
         undefined,
         { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS },
       )
+      this.inFlightCalls.add(callPromise)
+      const raw = await callPromise
       const result = shapeResult(raw)
       action.durationMs = Date.now() - startedMs
       action.status = result.isError ? "error" : "ok"
@@ -548,6 +612,10 @@ export class BrowserMcpService {
         isError: true,
         content: [{ type: "text", text: message }],
       }
+    } finally {
+      if (callPromise) {
+        this.inFlightCalls.delete(callPromise)
+      }
     }
   }
 
@@ -555,6 +623,7 @@ export class BrowserMcpService {
     args: Record<string, unknown>,
     cfg: BrowserMcpConfig,
     effectiveOrigin: string,
+    grantProjectId?: string,
   ): Promise<BrowserMcpCallResult> {
     if (cfg.mode === "cdp") {
       return {
@@ -580,7 +649,7 @@ export class BrowserMcpService {
       targetProfile = null
     } else if (typeof rawId === "string" && rawId.trim()) {
       const found = this.db.getAuthProfile(rawId.trim())
-      if (!found) {
+      if (!found || (grantProjectId && found.projectId !== grantProjectId)) {
         return {
           isError: true,
           content: [
@@ -593,7 +662,9 @@ export class BrowserMcpService {
       }
       targetProfile = found
     } else if (rawName) {
-      const all = this.db.listAllAuthProfiles()
+      const all = this.db
+        .listAllAuthProfiles()
+        .filter((p) => !grantProjectId || p.projectId === grantProjectId)
       const lower = rawName.toLowerCase()
       const exact = all.filter((p) => p.name.toLowerCase() === lower)
       const matches = exact.length > 0 ? exact : all.filter((p) => p.name.toLowerCase().includes(lower))
@@ -637,7 +708,17 @@ export class BrowserMcpService {
     const shouldNavigate = args.navigate !== false
 
     return this.runLifecycle(async () => {
+      await this.waitForInFlightCalls()
       const existing = this.session
+      if (grantProjectId && existing?.authProfileId) {
+        const currentProfile = this.db.getAuthProfile(existing.authProfileId)
+        if (currentProfile && currentProfile.projectId !== grantProjectId) {
+          return {
+            isError: true,
+            content: [{ type: "text", text: "AUTH_PROFILE_FORBIDDEN: Active browser session belongs to another project." }],
+          }
+        }
+      }
       const preservedToken = existing?.liveToken
       const preservedActions = existing ? [...existing.recentActions] : []
       const preservedStartedAt = existing?.startedAt
@@ -713,7 +794,7 @@ export class BrowserMcpService {
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        if (preservedToken) {
+        if (preservedToken && !this.session) {
           this.broadcastEnded(preservedToken)
           this.liveSubscribers.delete(preservedToken)
           this.eventSubscribers.delete(preservedToken)
@@ -831,6 +912,9 @@ export class BrowserMcpService {
             await this.beforeLaunchAuthProfile?.({ authProfileId: targetProfile.id, userDataDir })
             await waitForProfileDirFree(userDataDir)
           } else {
+            if (!SAFE_ID_REGEX.test(targetProfile.id)) {
+              throw new BrowserMcpError("INVALID_ARGUMENTS", "Invalid authProfileId")
+            }
             userDataDir = join(dataDir, "browser-mcp-ephemeral", targetProfile.id)
             rmSync(userDataDir, { recursive: true, force: true })
             mkdirSync(userDataDir, { recursive: true })
@@ -855,7 +939,7 @@ export class BrowserMcpService {
         const launchOptions = {
           headless: useStealth ? false : cfg.headless,
           viewport: useStealth ? null : WINDOW_SIZE,
-          ignoreHTTPSErrors: true,
+          ignoreHTTPSErrors: process.env.BROWSEWRIGHT_IGNORE_HTTPS_ERRORS === "true",
           args: launchArgs,
           ...(proxy ? { proxy } : {}),
         }
@@ -1248,6 +1332,7 @@ export class BrowserMcpService {
     token: string,
     interaction: BrowserMcpInteraction,
     publicOrigin?: string,
+    holderId?: string,
   ): Promise<BrowserMcpLiveSessionInfo> {
     const session = this.session
     if (!session || session.liveToken !== token) {
@@ -1258,6 +1343,25 @@ export class BrowserMcpService {
       throw new BrowserMcpError("FORBIDDEN", "Interactive takeover is disabled for this Browser MCP session.")
     }
     session.lastActivityAt = Date.now()
+
+    if (interaction.type === "takeover") {
+      if (holderId) {
+        let holders = this.takeoverHolders.get(token)
+        if (!holders) {
+          holders = new Set()
+          this.takeoverHolders.set(token, holders)
+        }
+        if (interaction.active) {
+          holders.add(holderId)
+        } else {
+          holders.delete(holderId)
+          if (holders.size === 0) this.takeoverHolders.delete(token)
+        }
+      }
+      const info = this.buildLiveInfo(session, publicOrigin || session.publicOrigin || this.lastPublicOrigin)
+      this.broadcastState(session)
+      return info
+    }
 
     if (interaction.type === "select_page" && interaction.pageId) {
       await this.syncPages(session, interaction.pageId)
@@ -1273,7 +1377,8 @@ export class BrowserMcpService {
     switch (interaction.type) {
       case "navigate":
         if (interaction.url?.trim()) {
-          await page.goto(interaction.url.trim(), { waitUntil: "domcontentloaded", timeout: 30_000 })
+          const safeUrl = assertHttpOrBlankUrl(interaction.url.trim())
+          await page.goto(safeUrl, { waitUntil: "domcontentloaded", timeout: 30_000 })
           session.viewport = await this.measureViewport(page)
         }
         break
@@ -1303,7 +1408,13 @@ export class BrowserMcpService {
         if (interaction.key) await page.keyboard.press(interaction.key)
         break
       case "input":
-        if (interaction.value != null) await page.keyboard.type(interaction.value)
+        if (interaction.value != null && interaction.value.length > 0) {
+          try {
+            await page.keyboard.insertText(interaction.value)
+          } catch {
+            await page.keyboard.type(interaction.value)
+          }
+        }
         break
     }
 
@@ -1336,6 +1447,7 @@ export class BrowserMcpService {
       viewport: { ...session.viewport },
       pages,
       allowTakeover: this.getConfig().allowTakeover,
+      takeoverActive: this.isTakeoverActive(session.liveToken),
       viewerCount: this.liveSubscribers.get(session.liveToken)?.size ?? 0,
       activeAuthProfile: session.authProfileId
         ? { id: session.authProfileId, name: session.authProfileName ?? session.authProfileId }

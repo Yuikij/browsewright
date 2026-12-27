@@ -3,7 +3,7 @@ import type { TestCase } from "@browsewright/shared"
 import { Button } from "../../components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card"
 import { Field, inputClassName, textareaClassName } from "../../components/ui/field"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 
 function moveItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
   const nextIndex = index + direction
@@ -119,15 +119,17 @@ export function CaseEditForm(props: CaseDetailsProps) {
         </Field>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="默认 URL（可选）">
+          <Field label={lang === "zh" ? "默认 URL（可选）" : "Default URL (optional)"}>
             <input
               className={`${inputClassName} font-mono`}
               onChange={(event) => setCaseForm((current) => ({ ...current, url: event.target.value || undefined }))}
-              placeholder="留空则使用所选登录态 / 工作区默认 URL"
+              placeholder={lang === "zh" ? "留空则使用所选登录态 / 工作区默认 URL" : "Leave blank to use selected auth profile / project URL"}
               value={caseForm.url ?? ""}
             />
             <p className="text-[10px] text-muted-foreground mt-1 leading-relaxed">
-              无需登录的脚本直接在此填地址即可；纯 Shell 检查可填 about:blank；工作流步骤切换登录态时会自动联动该登录态的 URL。
+              {lang === "zh"
+                ? "无需登录的脚本直接在此填地址即可；纯 Shell 检查可填 about:blank；工作流步骤切换登录态时会自动联动该登录态的 URL。"
+                : "Enter the target URL for unauthenticated scripts, or about:blank for shell-only checks. Workflow steps automatically sync the selected auth profile's URL."}
             </p>
           </Field>
           <label className="flex items-start gap-3 self-center rounded-lg border border-border/60 bg-muted/30 p-3 cursor-pointer select-none">
@@ -138,9 +140,11 @@ export function CaseEditForm(props: CaseDetailsProps) {
               onChange={(event) => setCaseForm((current) => ({ ...current, needsStealth: event.target.checked }))}
             />
             <div className="space-y-0.5">
-              <div className="text-xs font-medium text-foreground">默认反检测有头浏览器</div>
+              <div className="text-xs font-medium text-foreground">{lang === "zh" ? "默认反检测有头浏览器" : "Use stealth headed browser by default"}</div>
               <p className="text-[10px] text-muted-foreground leading-relaxed">
-                未绑定登录态或登录态未开启时，使用真实 Chrome 有头运行。
+                {lang === "zh"
+                  ? "未绑定登录态或登录态未开启时，使用真实 Chrome 有头运行。"
+                  : "Launch real Chrome in headed mode when no auth profile overrides it."}
               </p>
             </div>
           </label>

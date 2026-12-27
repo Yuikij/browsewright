@@ -32,7 +32,7 @@ import { createReadStream } from "node:fs"
 import { mkdir, stat } from "node:fs/promises"
 import { dirname, extname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { startCloudClient } from "./cloud-client.js"
+import { existsSync } from "node:fs"
 import { log } from "./log.js"
 import { renderObservabilityMetrics } from "./observability.js"
 import { store } from "./store.js"
@@ -53,7 +53,7 @@ const isLocalOrigin = (origin: string) => {
   }
 }
 
-if (process.env.NODE_ENV === "production" && !authEnabled) {
+if (process.env.NODE_ENV !== "test" && !authEnabled) {
   log.warn("auth.production_disabled", {
     appOrigin,
     allowInsecureNoAuth,
@@ -125,10 +125,63 @@ const resolveArtifactFile = async (relativePath: string) => {
   return null
 }
 
+const extraCorsOrigins = new Set(
+  (process.env.BROWSEWRIGHT_CORS_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+)
+
+const isPublicCrossOriginPath = (urlPath: string) =>
+  urlPath.startsWith("/.well-known/") ||
+  urlPath.startsWith("/oauth/") ||
+  urlPath === "/mcp/browser" ||
+  urlPath === "/mcp" ||
+  /^\/projects\/[^/]+\/mcp$/.test(urlPath) ||
+  /^\/api\/test-cases\/[^/]+\/invoke$/.test(urlPath) ||
+  /^\/api\/test-cases\/[^/]+\/api-doc(\.json)?$/.test(urlPath) ||
+  urlPath === "/api/mcp/tools" ||
+  urlPath === "/health" ||
+  urlPath === "/api/health" ||
+  urlPath === "/ready" ||
+  urlPath === "/api/ready"
+
+const isTrustedUiOrigin = (origin: string, hostHeader?: string | string[]) => {
+  if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) {
+    return true
+  }
+  if (extraCorsOrigins.has(origin)) return true
+  if (origin === "http://localhost:5173" || origin === "http://127.0.0.1:5173") return true
+  try {
+    const parsedOrigin = new URL(origin)
+    if (origin === new URL(appOrigin).origin) return true
+    const rawHost = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader
+    const cleanHost = rawHost?.split(",")[0]?.trim().toLowerCase()
+    if (cleanHost && parsedOrigin.host.toLowerCase() === cleanHost) return true
+  } catch {
+    return false
+  }
+  return false
+}
+
 await app.register(cors, {
-  origin: true,
-  credentials: true,
-  exposedHeaders: ["Mcp-Session-Id"],
+  delegator: (req, callback) => {
+    const origin = req.headers.origin
+    const urlPath = (req.url ?? "").split("?")[0] ?? ""
+    if (!origin) {
+      callback(null, { origin: false })
+      return
+    }
+    if (isTrustedUiOrigin(origin, req.headers.host)) {
+      callback(null, { origin: true, credentials: true, exposedHeaders: ["Mcp-Session-Id"] })
+      return
+    }
+    if (isPublicCrossOriginPath(urlPath)) {
+      callback(null, { origin: true, credentials: false, exposedHeaders: ["Mcp-Session-Id"] })
+      return
+    }
+    callback(null, { origin: false })
+  },
 })
 
 await app.register(websocket)
@@ -136,10 +189,33 @@ await app.register(multipart)
 app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => {
   done(null, Object.fromEntries(new URLSearchParams(String(body))))
 })
-registerAuthHook(app, (token) => store.resolveUserBySessionToken(token), token=>store.delivery.resolve(token))
+registerAuthHook(
+  app,
+  (token) => store.resolveUserBySessionToken(token),
+  (token) => store.delivery.resolve(token),
+  (linkId, target) => store.isRunAuthorizedByTaskLink(linkId, target),
+)
 
 app.addHook("onRequest", async (request, reply) => {
   reply.header("x-request-id", request.id)
+  const origin = request.headers.origin
+  if (!origin || isTrustedUiOrigin(origin, request.headers.host)) return
+
+  const urlPath = (request.raw.url ?? "").split("?")[0] ?? ""
+  const isMcpLocalPath = urlPath === "/mcp" || /^\/projects\/[^/]+\/mcp$/.test(urlPath)
+  if (isMcpLocalPath && !request.headers.authorization?.toLowerCase().startsWith("bearer ")) {
+    return reply.code(403).send({ message: "Cross-origin MCP access requires a Bearer token" })
+  }
+
+  const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)
+  const isWsUpgrade = request.headers.upgrade?.toLowerCase() === "websocket"
+  if (
+    urlPath.startsWith("/api/") &&
+    !isPublicCrossOriginPath(urlPath) &&
+    (isMutating || isWsUpgrade)
+  ) {
+    return reply.code(403).send({ message: "Cross-origin request blocked" })
+  }
 })
 
 app.setErrorHandler((error, request, reply) => {
@@ -181,10 +257,15 @@ app.route({
       return
     }
 
-    const contentType = contentTypeByExt[extname(resolved.filePath).toLowerCase()] ?? "application/octet-stream"
+    const ext = extname(resolved.filePath).toLowerCase()
+    const contentType = contentTypeByExt[ext] ?? "application/octet-stream"
     reply.header("cache-control", "private, no-store")
     reply.header("x-content-type-options", "nosniff")
-    if (contentType.startsWith("text/html")) reply.header("content-security-policy", "sandbox allow-scripts")
+    if (contentType.startsWith("text/html")) {
+      reply.header("content-security-policy", "sandbox allow-scripts")
+    } else if (ext === ".svg") {
+      reply.header("content-security-policy", "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
+    }
     reply.header("accept-ranges", "bytes")
     reply.type(contentType)
 
@@ -195,29 +276,50 @@ app.route({
 
     const rangeHeader = request.headers.range
     if (rangeHeader) {
-      const parts = rangeHeader.replace(/bytes=/, "").split("-")
-      const start = parseInt(parts[0], 10)
-      let end = parts[1] ? parseInt(parts[1], 10) : resolved.fileStat.size - 1
-
-      if (!isNaN(start) && !isNaN(end)) {
-        if (start >= resolved.fileStat.size) {
-          reply.status(416).header("content-range", `bytes */${resolved.fileStat.size}`).send()
+      const size = resolved.fileStat.size
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+      if (!match) {
+        reply.status(416).header("content-range", `bytes */${size}`).send()
+        return
+      }
+      const [, startRaw, endRaw] = match
+      let start: number
+      let end: number
+      if (startRaw === "" && endRaw !== "") {
+        const suffix = parseInt(endRaw, 10)
+        if (!Number.isFinite(suffix) || suffix <= 0) {
+          reply.status(416).header("content-range", `bytes */${size}`).send()
           return
         }
-
-        const chunkSize = end - start + 1
-        reply.status(206)
-          .header("content-range", `bytes ${start}-${end}/${resolved.fileStat.size}`)
-          .header("content-length", String(chunkSize))
-        
-        return reply.send(createReadStream(resolved.filePath, { start, end }))
+        start = Math.max(0, size - suffix)
+        end = size - 1
+      } else {
+        start = parseInt(startRaw, 10)
+        end = endRaw !== "" ? parseInt(endRaw, 10) : size - 1
       }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || end < start) {
+        reply.status(416).header("content-range", `bytes */${size}`).send()
+        return
+      }
+      end = Math.min(end, size - 1)
+      const chunkSize = end - start + 1
+      reply.status(206)
+        .header("content-range", `bytes ${start}-${end}/${size}`)
+        .header("content-length", String(chunkSize))
+      return reply.send(createReadStream(resolved.filePath, { start, end }))
     }
 
     reply.header("content-length", String(resolved.fileStat.size))
     return reply.send(createReadStream(resolved.filePath))
   },
 })
+
+const devDemoOrdersPath = join(currentDir, "../../web/public/demo/orders.html")
+if (!existsSync(join(webDistDir, "demo/orders.html")) && existsSync(devDemoOrdersPath)) {
+  app.get("/demo/orders.html", async (_request, reply) => {
+    reply.type("text/html; charset=utf-8").send(createReadStream(devDemoOrdersPath))
+  })
+}
 
 await app.register(fastifyStatic, {
   root: webDistDir,
@@ -366,14 +468,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 app.listen({ port, host })
   .then((address) => {
-    if (process.env.BROWSEWRIGHT_CLOUD_URL && process.env.BROWSEWRIGHT_DEVICE_TOKEN) {
-      startCloudClient({
-        cloudUrl: process.env.BROWSEWRIGHT_CLOUD_URL,
-        deviceToken: process.env.BROWSEWRIGHT_DEVICE_TOKEN,
-        localOrigin: appOrigin,
-        runnerVersion: process.env.BROWSEWRIGHT_RUNNER_VERSION,
-      })
-    }
     log.info("server.started", { address, appOrigin, port })
   })
   .catch((error) => {

@@ -5,10 +5,6 @@ import { log } from "./log.js"
 type ObservabilityState = {
   browserStartFailures: Map<string, number>
   llmFailures: Map<string, number>
-  relayDisconnects: number
-  relayReconnects: number
-  relayConnected: number
-  relayHeartbeatFailures: number
   sseActiveStreams: Map<string, number>
   sseReconnects: Map<string, number>
   sseErrors: Map<string, number>
@@ -28,10 +24,6 @@ const getState = (): ObservabilityState => {
   const state = globalState[OBSERVABILITY_KEY] ?? {}
   state.browserStartFailures ??= new Map<string, number>()
   state.llmFailures ??= new Map<string, number>()
-  state.relayDisconnects ??= 0
-  state.relayReconnects ??= 0
-  state.relayConnected ??= 0
-  state.relayHeartbeatFailures ??= 0
   state.sseActiveStreams ??= new Map<string, number>()
   state.sseReconnects ??= new Map<string, number>()
   state.sseErrors ??= new Map<string, number>()
@@ -92,39 +84,6 @@ export const recordLlmFailure = (
   log.warn("llm.request_failed", { provider, operation, error, ...fields })
 }
 
-export const recordRelayConnected = (input: { deviceId: string; cloudUrl: string; reconnected: boolean }) => {
-  const state = getState()
-  state.relayConnected = 1
-  if (input.reconnected) {
-    state.relayReconnects += 1
-  }
-  log.info(input.reconnected ? "relay.reconnected" : "relay.connected", input)
-}
-
-export const recordRelayDisconnected = (input: {
-  deviceId: string
-  cloudUrl: string
-  source: "close" | "error"
-  code?: number
-  reason?: string
-}) => {
-  const state = getState()
-  state.relayConnected = 0
-  state.relayDisconnects += 1
-  log.warn("relay.disconnected", input)
-}
-
-export const recordRelayHeartbeatFailure = (input: {
-  deviceId: string
-  cloudUrl: string
-  statusCode?: number
-  message: string
-}) => {
-  const state = getState()
-  state.relayHeartbeatFailures += 1
-  log.warn("relay.heartbeat_failed", input)
-}
-
 export const recordSseStreamOpened = (streamName: string, request: FastifyRequest) => {
   const state = getState()
   const clientKey = buildSseClientKey(streamName, request)
@@ -157,18 +116,6 @@ export const renderObservabilityMetrics = () => {
       const { first, second } = splitMapKey(key)
       return { provider: first, operation: second }
     }),
-    "# HELP browsewright_relay_disconnects_total Relay disconnect count.",
-    "# TYPE browsewright_relay_disconnects_total counter",
-    `browsewright_relay_disconnects_total ${state.relayDisconnects}`,
-    "# HELP browsewright_relay_reconnects_total Relay reconnect count after the first successful connection.",
-    "# TYPE browsewright_relay_reconnects_total counter",
-    `browsewright_relay_reconnects_total ${state.relayReconnects}`,
-    "# HELP browsewright_relay_connected Relay connection state.",
-    "# TYPE browsewright_relay_connected gauge",
-    `browsewright_relay_connected ${state.relayConnected}`,
-    "# HELP browsewright_relay_heartbeat_failures_total Relay heartbeat failures.",
-    "# TYPE browsewright_relay_heartbeat_failures_total counter",
-    `browsewright_relay_heartbeat_failures_total ${state.relayHeartbeatFailures}`,
     "# HELP browsewright_sse_active_streams Active SSE stream count grouped by stream.",
     "# TYPE browsewright_sse_active_streams gauge",
     ...renderMapSamples("browsewright_sse_active_streams", state.sseActiveStreams, (stream) => ({ stream })),

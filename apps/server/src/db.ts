@@ -113,6 +113,7 @@ import type {
 import { authEnabled, hashPassword, sessionExpiresAt, verifyPassword, type AuthUser } from "./auth.js"
 import { createExample } from "./db/example.js"
 import { bootstrapDatabase } from "./db/bootstrap.js"
+import { initAutoSecretKey } from "./db/secrets.js"
 
 export class BrowsewrightDatabase {
   private readonly db: DatabaseSync
@@ -124,6 +125,7 @@ export class BrowsewrightDatabase {
 
   constructor(private readonly dataDir: string, appOrigin: string) {
     mkdirSync(dataDir, { recursive: true })
+    initAutoSecretKey(dataDir)
     this.stateFile = join(dataDir, "state.json")
     const databaseFile = join(dataDir, "browsewright.db")
     const databaseExisted = existsSync(databaseFile)
@@ -148,10 +150,24 @@ export class BrowsewrightDatabase {
       users.push({ username: adminUser, password: adminPassword, role: "admin" })
     }
 
-    for (const entry of (process.env.BROWSEWRIGHT_USERS ?? "").split(",")) {
-      const [username, password, role] = entry.split(":").map((part) => part?.trim())
+    for (const rawEntry of (process.env.BROWSEWRIGHT_USERS ?? "").split(",")) {
+      const entry = rawEntry.trim()
+      if (!entry) continue
+      const firstColon = entry.indexOf(":")
+      if (firstColon <= 0) continue
+      const username = entry.slice(0, firstColon).trim()
+      let rest = entry.slice(firstColon + 1)
+      let role: AuthUser["role"] = "user"
+      if (rest.endsWith(":admin")) {
+        role = "admin"
+        rest = rest.slice(0, -":admin".length)
+      } else if (rest.endsWith(":user")) {
+        role = "user"
+        rest = rest.slice(0, -":user".length)
+      }
+      const password = rest.trim()
       if (!username || !password) continue
-      users.push({ username, password, role: role === "admin" ? "admin" : "user" })
+      users.push({ username, password, role })
     }
 
     if (users.length === 0 && countUsers(this.db) === 0) {

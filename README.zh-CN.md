@@ -9,6 +9,7 @@
 [![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright)](https://github.com/Yuikij/browsewright/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/docker/v/yuimax/browsewright-runner?label=docker&logo=docker)](https://hub.docker.com/r/yuimax/browsewright-runner)
+[![Browsewright MCP server](https://glama.ai/mcp/servers/Yuikij/browsewright/badges/score.svg)](https://glama.ai/mcp/servers/Yuikij/browsewright)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-6366f1)
 
 [English](README.md) | 简体中文 · [实机演示](#实机演示视频) · [为什么选它](#为什么选择-browsewright) · [快速开始](#快速开始) · [实时画面与 MCP](#browser-mcp-与实时画面chatgpt--远程-agent)
@@ -127,17 +128,19 @@ docker run -d \
   --name browsewright-runner \
   --restart unless-stopped \
   --shm-size=2g \
-  -p 8787:8787 \
+  -p 127.0.0.1:8787:8787 \
   -v browsewright-data:/var/lib/browsewright \
   -e BROWSEWRIGHT_CONFIG_DIR=/var/lib/browsewright/config \
   yuimax/browsewright-runner:latest
 ```
 
+> 如需在 VPS 或局域网内访问，请改为 `-p 0.0.0.0:8787:8787`（或在 Compose 中设置 `BROWSEWRIGHT_BIND_HOST=0.0.0.0`），并**务必开启鉴权**（`BROWSEWRIGHT_AUTH_ENABLED=true`、`BROWSEWRIGHT_ADMIN_PASSWORD=<强密码>`）。裸机安装默认仅监听 `127.0.0.1`，开启鉴权后才建议在 `runner.env` 中设置 `HOST=0.0.0.0`。
+
 ### 安装脚本选项
 
 ```shell
-# 固定安装某个版本：
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.0
+# 固定安装某个版本（macOS 请去掉 sudo）：
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.1
 
 # 从源码检出构建安装：
 ./install.sh --from-source
@@ -148,7 +151,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh
 
 ```powershell
 # Windows 对应命令：
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.0
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.1
 powershell -ExecutionPolicy Bypass -File install.ps1 -FromSource
 powershell -ExecutionPolicy Bypass -File install.ps1 -InstallDir D:\my-browsewright
 powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
@@ -157,6 +160,9 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
 ## Browser MCP 与实时画面（ChatGPT / 远程 Agent）
 
 通过 HTTPS（例如 Cloudflare Tunnel）暴露 `/mcp/browser` 端点并开启内置 OAuth 2.1 配对，即可把 ChatGPT 或任意远程 MCP 客户端接到本地 Runner：
+
+> [!IMPORTANT]
+> 即使 `BROWSEWRIGHT_AUTH_ENABLED=false`，经由反向代理或隧道进入的管理后台 `/api/*` 与 `/mcp` 也会被自动拒绝（401）。如需远程打开 Web UI 管理，请开启 `BROWSEWRIGHT_AUTH_ENABLED=true` 并设置强密码 `BROWSEWRIGHT_ADMIN_PASSWORD`。
 
 - **多账号隔离 Profile**：通过 `list_auth_profiles` 与 `use_auth_profile` 在已保存的浏览器登录态之间切换，不暴露密码与 Cookie。
 - **不断流实时画面（`/live/...`）**：实时观看点击、填写与账号切换，右侧同步展示 **Agent Activity** 调用流。
@@ -176,6 +182,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
   <sub>设置页中的 <strong>Browser MCP &amp; Live View (OAuth 2.1)</strong>：内置 41 个工具、请求头脱敏、托管 Chromium 及已配对的 ChatGPT 客户端。</sub>
 </div>
 
+### Glama MCP 服务器收录
+
+Browsewright 已收录于 [Glama MCP Server Directory](https://glama.ai/mcp/servers/Yuikij/browsewright)，可在其页面查看工具清单、维护评分并使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线测试。
+
 ## 核心能力与界面一览
 
 Browsewright 是一个 100% 本地自托管、基于 [Playwright](https://playwright.dev) 的浏览器自动化平台。
@@ -187,8 +197,9 @@ Cron 调度和多账号 MCP 入口。
   最终产出可回放的自动化脚本。兼容任何 OpenAI 风格的 API。
 - **本地 Web UI** —— 项目、测试用例、任务、实时运行、产物，全部在浏览器里管理。
   内置中英双语界面，顶栏一键切换。
-- **登录态管理** —— 从真实浏览器会话采集 cookies + localStorage 并注入到自动化
-  运行中，让脚本直接跳过登录墙。
+- **登录态管理** —— 支持沙盒手动登录、本机 Chrome CDP 采集，或使用内置
+  [Chrome 登录态采集插件](extensions/storagestate-importer/) 一键导入 cookies +
+  localStorage，且 HTTP API 绝不回传原始 Cookie。
 - **任务与调度** —— 把用例组织成任务、按计划触发，每次运行都有完整历史记录。
 - **数据表与知识库** —— 用表格数据参数化运行，为 Agent 注入领域知识。
 - **运行与产物** —— 截图、HTML 报告，运行过程中还能实时观看浏览器画面。
@@ -294,10 +305,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall -Purge
 
 空工作区选择「试跑订单示例」。浏览器在本机核对三行订单，自动发布 `demo_orders`，生成 CSV 和 HTML 报告。计划默认暂停。已有工作区可以直接从「自动化」进入流程和执行记录，或在「结果」查找文件。请先登录再访问受保护的报告链接。
 
-打开「连接 Agent」复制配置。在执行机上使用支持 stdio 的客户端，不用在 Runner 配置模型密钥。源码构建后，保持服务运行，在子模块目录按需选用下面一条命令。给客户端填写脚本绝对路径，将 `PROJECT_ID` 和 `RUN_ID` 换成实际编号。
+打开「连接 Agent」复制配置。在执行机上使用支持 stdio 的客户端，不用在 Runner 配置模型密钥。源码构建后，保持服务运行，在仓库根目录按需选用下面一条命令。给客户端填写脚本绝对路径，将 `PROJECT_ID` 和 `RUN_ID` 换成实际编号。
 
 ```bash
 node apps/server/dist/mcp/index.js
+node apps/server/dist/mcp/index.js --project PROJECT_ID
 node apps/server/dist/mcp/index.js --inspect PROJECT_ID
 node apps/server/dist/mcp/index.js --operate PROJECT_ID
 node apps/server/dist/mcp/cli.js PROJECT_ID list
@@ -305,6 +317,7 @@ node apps/server/dist/mcp/cli.js PROJECT_ID diagnose '{"runId":"RUN_ID"}'
 ```
 
 - 无参数时仅提供所有项目已经发布的业务工具。调用可能执行真实操作。
+- `--project PROJECT_ID`（别名 `--workspace PROJECT_ID`）提供完整的工作区编排闭环（`bw_sdk`、`bw_save`、`bw_run`、`bw_runs`、`bw_diagnose`、`bw_playwright`、`bw_schedule`、`bw_config`、`bw_collection`、`bw_link` 及已发布的业务工具）。
 - `--inspect` 提供 `bw_status`、`bw_list` 和 `bw_diagnose`。可以让 Agent 找出需要处理的任务，查看失败步骤和证据类型。
 - `--operate` 增加 `bw_schedule`。用 `bw_list` 返回的计划 ID 和 `updatedAt` 构造 `{"id":"…","expectedUpdatedAt":"…","action":"preview","dailyAt":"09:00"}`。预览按 Runner 时区计算。确认原计划可以替换后再使用 `reschedule`。暂停和恢复用 `pause`、`resume`，不传 `dailyAt`。冲突时重新读取，核对后再改。
 - 本版打包的 Bash 启动器可用 `browsewright-runner mcp` 或 `browsewright-runner ops` 代替前两段命令。运维仅支持本机，默认地址 `http://127.0.0.1:8787`，可用 `BROWSEWRIGHT_BASE_URL` 修改。开启登录时单独设置 `BROWSEWRIGHT_TOKEN` 为有效会话值。只给可信客户端使用。模式仅限制客户端工具集，持有会话的程序仍可访问原有 HTTP 接口。
@@ -357,17 +370,15 @@ BROWSEWRIGHT_LLM_SCOPE=shared    # 默认
 BROWSEWRIGHT_LLM_SCOPE=per_user  # 每个登录拥有自己的 LLM 配置和密钥
 ```
 
-要对存储的 API Key、Git 凭据和浏览器登录态做静态加密，在首次写入前设置一个稳定
-的服务端密钥：
+如需固定静态加密密钥来保护存储的 API Key、Git 凭据和浏览器登录态，可设置：
 
 ```shell
 BROWSEWRIGHT_SECRET_KEY=<strong-random-secret>
 ```
 
-重启后保持同一个密钥。已有的明文数据仍可读取，但加密数据必须用同一密钥解密。
-这个密钥是可选的：不配置时 runner 照常启动，新的敏感数据继续以明文存储以保持向后
-兼容。如果已存在加密数据但密钥缺失或错误，runner 会继续运行，这些敏感值会被视为
-暂不可用，直到恢复正确的密钥。
+未配置时，Runner 会自动在 `DATA_DIR/.secret.key` 生成权限为 `0600` 的本机随机密钥，
+确保新写入的敏感数据默认加密落盘。重启或备份请保留同一个密钥（或 `.secret.key`
+文件）；已有明文记录仍可正常读取。
 
 批量预置多个用户：
 
@@ -380,8 +391,10 @@ BROWSEWRIGHT_USERS=alice:password:admin,bob:password:user
 需要 Node.js 25+ 和 pnpm 10：
 
 ```shell
-pnpm install
-pnpm dev        # web UI + 服务端，监听模式
+pnpm install --frozen-lockfile
+pnpm --filter @browsewright/server exec playwright install chromium
+pnpm --filter @browsewright/server exec patchright install chromium
+pnpm dev        # 先构建 shared/runner，再以监听模式启动 web UI + 服务端
 pnpm build      # 构建所有 workspace
 pnpm start      # 运行构建产物中的服务端
 ```

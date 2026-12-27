@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Browsewright 登录态采集器</title>
+    <title>Browsewright Session Importer</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -16,12 +16,30 @@
         background: #0f172a;
         color: #e2e8f0;
       }
-      h1 {
-        font-size: 14px;
-        margin: 0 0 4px;
+      .header {
         display: flex;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0;
+      }
+      .lang-btn {
+        width: auto;
+        margin: 0;
+        padding: 3px 8px;
+        font-size: 11px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: #cbd5e1;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .lang-btn:hover {
+        background: #334155;
       }
       .hint {
         color: #94a3b8;
@@ -119,47 +137,36 @@
         color: #c7d2fe;
         border: 1px solid rgba(99, 102, 241, 0.4);
       }
-      a {
-        color: #a5b4fc;
-      }
     </style>
   </head>
   <body>
-    <h1>🔐 Browsewright 登录态采集器</h1>
-    <p class="hint">
-      在本浏览器登录目标站点（如 epicgames）→ 连接 Browsewright → 选项目/Profile → 一键采集导入。
-    </p>
+    <div class="header">
+      <h1 id="title">Browsewright Session Importer</h1>
+      <button id="langToggle" class="lang-btn" type="button">中文</button>
+    </div>
+    <p class="hint" id="hint"></p>
 
-    <label for="runnerUrl">Browsewright 运行机地址</label>
+    <label for="runnerUrl" id="lblRunnerUrl"></label>
     <div class="row">
       <div class="grow">
-        <input id="runnerUrl" placeholder="http://192.168.1.10:8787" />
+        <input id="runnerUrl" placeholder="http://127.0.0.1:8787" />
       </div>
-      <button id="connect" class="secondary">连接</button>
+      <button id="connect" class="secondary" type="button"></button>
     </div>
 
-    <label for="token">会话 Token（开鉴权时填；或先在本浏览器登录 Browsewright 即免填）</label>
-    <input id="token" placeholder="可留空" />
+    <label for="token" id="lblToken"></label>
+    <input id="token" />
 
-    <label for="projectId">项目</label>
-    <select id="projectId" disabled>
-      <option value="">— 先点「连接」加载 —</option>
-    </select>
+    <label for="projectId" id="lblProject"></label>
+    <select id="projectId" disabled></select>
 
-    <label for="profileId">登录状态 Profile</label>
-    <select id="profileId" disabled>
-      <option value="">— 选项目后加载 —</option>
-    </select>
+    <label for="profileId" id="lblProfile"></label>
+    <select id="profileId" disabled></select>
 
-    <label for="targetUrlId">目标网址（留空＝项目主域名）</label>
-    <select id="targetUrlId" disabled>
-      <option value="">（项目主域名）</option>
-    </select>
+    <label for="cookieDomains" id="lblDomains"></label>
+    <input id="cookieDomains" placeholder="example.com" />
 
-    <label for="cookieDomains">采集 cookie 的域名（逗号分隔，已按当前页自动填）</label>
-    <input id="cookieDomains" placeholder="epicgames.com" />
-
-    <button id="capture" disabled>采集当前页面登录态并导入</button>
+    <button id="capture" type="button" disabled></button>
     <div id="status"></div>
 
     <script src="popup.js"></script>

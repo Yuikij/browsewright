@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { AgentAccess } from "./AgentAccess"
 import { Check, Copy, Plug, X } from "lucide-react"
-import { t } from "../../i18n"
+import { lang, t } from "../../i18n"
 import { Button } from "./ui/button"
 import { copyTextToClipboard } from "../utils"
 
@@ -76,8 +76,11 @@ export function AgentSetup({ projectId }: { projectId?: string }) {
           setOpened(false)
           setIssuedToken(undefined)
         }}
+        onClick={(e) => {
+          if (e.target === dialog.current) dialog.current?.close()
+        }}
         aria-label={t("home.connect")}
-        className="m-auto w-[min(92vw,560px)] rounded-2xl border bg-card p-6 text-foreground shadow-xl backdrop:bg-slate-950/40"
+        className="m-auto w-[min(92vw,560px)] rounded-2xl border bg-card p-6 text-foreground shadow-xl backdrop:bg-slate-950/60"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{t("home.connect")}</h2>
@@ -127,12 +130,23 @@ export function AgentSetup({ projectId }: { projectId?: string }) {
           {copy === "done" ? <Check size={14} /> : <Copy size={14} />}
           {t("home.copy." + copy)}
         </Button>
-        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          {t(transport === "http" ? "home.httpAuthHint" : "home.auth")}
-        </p>
+        {transport === "http" && projectId ? (
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t("home.httpAuthHint")}</p>
+        ) : transport === "stdio" ? (
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t("home.auth")}</p>
+        ) : null}
         <p className="mt-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          Standalone Browser MCP (Chrome DevTools + OAuth 2.1 + Live View):{" "}
-          <code className="font-mono text-foreground">{origin}/mcp/browser</code> (manage pairing codes in Settings).
+          {lang === "zh" ? (
+            <>
+              独立 Browser MCP（Chrome DevTools + OAuth 2.1 + 实时画面）：
+              <code className="font-mono text-foreground">{origin}/mcp/browser</code>（在「设置」中管理配对码）。
+            </>
+          ) : (
+            <>
+              Standalone Browser MCP (Chrome DevTools + OAuth 2.1 + Live View):{" "}
+              <code className="font-mono text-foreground">{origin}/mcp/browser</code> (manage pairing codes in Settings).
+            </>
+          )}
         </p>
         {opened && projectId && (
           <AgentAccess key={projectId} projectId={projectId} mode="workspace" onTokenChange={setIssuedToken} />

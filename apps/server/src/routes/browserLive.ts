@@ -24,7 +24,9 @@ const interactionSchema = z.object({
     "pointermove",
     "pointerup",
     "select_page",
+    "takeover",
   ]),
+  active: z.boolean().optional(),
   url: z.string().max(4000).optional(),
   x: z.number().optional(),
   y: z.number().optional(),
@@ -92,6 +94,7 @@ export async function browserLiveRoutes(app: FastifyInstance) {
   app.get("/browser-live/:token/control", { websocket: true }, (socket, request) => {
     const { token } = z.object({ token: z.string().min(1) }).parse(request.params)
     const publicOrigin = resolvePublicOrigin(request)
+    const holderId = `ctrl_${Math.random().toString(36).slice(2, 10)}`
     let closed = false
     let queue = Promise.resolve()
 
@@ -115,7 +118,7 @@ export async function browserLiveRoutes(app: FastifyInstance) {
       queue = queue
         .catch(() => undefined)
         .then(async () => {
-          const info = await store.browserMcp.interactByLiveToken(token, interaction, publicOrigin)
+          const info = await store.browserMcp.interactByLiveToken(token, interaction, publicOrigin, holderId)
           if (shouldEcho) {
             send({ type: "state", data: info })
           }
@@ -127,6 +130,7 @@ export async function browserLiveRoutes(app: FastifyInstance) {
 
     socket.on("close", () => {
       closed = true
+      store.browserMcp.releaseTakeoverHolder(token, holderId)
     })
   })
 

@@ -370,6 +370,45 @@ const run = async () => {
       })
     })
 
+    // Take Over mutex + paste insertText test
+    const ctrlWs = new WebSocket(`${wsBase}/api/browser-live/${liveToken}/control`)
+    await new Promise((resolveOpen, rejectOpen) => {
+      ctrlWs.addEventListener("open", resolveOpen)
+      ctrlWs.addEventListener("error", rejectOpen)
+    })
+    const waitState = () =>
+      new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error("Timed out waiting for takeover state")), 6_000)
+        const onMsg = (ev) => {
+          const msg = JSON.parse(String(ev.data))
+          if (msg.type === "state") {
+            clearTimeout(t)
+            ctrlWs.removeEventListener("message", onMsg)
+            res(msg.data)
+          }
+        }
+        ctrlWs.addEventListener("message", onMsg)
+      })
+    const stOnPromise = waitState()
+    ctrlWs.send(JSON.stringify({ type: "takeover", active: true }))
+    const stOn = await stOnPromise
+    assert.equal(stOn.takeoverActive, true, "takeoverActive must be true while held")
+
+    const blockedClick = await mcpCall(77, "tools/call", {
+      name: "click",
+      arguments: { pageId, uid: "nonexistent" },
+    })
+    const blockedText = (blockedClick.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+    assert.equal(blockedClick.result?.isError, true)
+    assert.ok(blockedText.includes("Human Take Over is active"), `Expected takeover mutex error, got: ${blockedText}`)
+
+    const stOffPromise = waitState()
+    ctrlWs.send(JSON.stringify({ type: "takeover", active: false }))
+    const stOff = await stOffPromise
+    assert.equal(stOff.takeoverActive, false, "takeoverActive must clear on release")
+    ctrlWs.close()
+    console.log("12b. Live Take Over mutex (blocks mutating MCP tool, releases cleanly) OK")
+
     // --- Multi-Account Switching (list_auth_profiles + use_auth_profile) ---
     const projectsRes = await (await fetch(`${baseUrl}/api/projects`)).json()
     const projectId =
@@ -534,7 +573,9 @@ const run = async () => {
     console.log("\nALL VERIFICATION CHECKS PASSED!")
   } finally {
     child.kill("SIGTERM")
-    await new Promise((r) => child.once("exit", r))
+    if (child.exitCode === null && child.signalCode === null) {
+      await new Promise((r) => child.once("exit", r))
+    }
     fixtureServer.close()
     try {
       rmSync(dataDir, { recursive: true, force: true })

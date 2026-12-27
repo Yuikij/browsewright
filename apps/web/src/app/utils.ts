@@ -85,7 +85,8 @@ export const splitCommaValues = (value: string) =>
     .filter(Boolean)
 
 const KNOWN_STATUSES = new Set([
-  "idle", "queued", "running", "awaiting_human", "passed", "failed", "connected",
+  "idle", "queued", "running", "paused", "cancelling", "cancelled", "interrupted", "skipped",
+  "awaiting_human", "passed", "failed", "connected",
   "disconnected", "authorizing", "error", "starting", "stopping", "completed",
 ])
 
@@ -97,7 +98,61 @@ export const translateStatus = (status: string, isStep?: boolean) => {
 }
 
 export const translateArtifactKind = (kind: string) => {
-  return kind === "trace" || kind === "video" || kind === "screenshot" ? t(`artifact.${kind}`) : kind
+  return kind === "trace" || kind === "video" || kind === "screenshot" || kind === "report" || kind === "text"
+    ? t(`artifact.${kind}`)
+    : kind
+}
+
+const STEP_TITLE_EN: Record<string, string> = {
+  "初始化浏览器与 Trace": "Initialize Browser & Trace",
+  "准备命令执行环境": "Prepare Command Environment",
+  "执行 Playwright 脚本": "Execute Playwright Script",
+  "执行 Shell 脚本": "Execute Shell Script",
+  "归档产物与关闭会话": "Archive Artifacts & Close Session",
+}
+
+const STEP_DESC_EN: Record<string, string> = {
+  "执行命令并实时记录输出。": "Execute commands and stream live output.",
+  "执行自动化脚本并采集页面证据。": "Run the automation script and capture page evidence.",
+  "执行由 Copilot 代理能力生成或维护的测试脚本。": "Run the automation script and capture page evidence.",
+  "保存命令输出与执行产物。": "Save command transcripts and run artifacts.",
+  "保存 trace、video 与关键截图。": "Save trace, video, and key screenshots.",
+}
+
+export const translateStepTitle = (title: string): string => {
+  if (lang === "zh") return title
+  return STEP_TITLE_EN[title] ?? title
+}
+
+export const translateStepDescription = (text?: string): string => {
+  if (!text) return ""
+  if (lang === "zh") return text
+  if (STEP_DESC_EN[text]) return STEP_DESC_EN[text]
+  const prepMatch = text.match(/^准备执行 (.+)$/)
+  if (prepMatch) return `Preparing execution for ${prepMatch[1]}`
+  return text
+}
+
+const LOG_REPLACEMENTS_EN: Array<[RegExp, string]> = [
+  [/执行任务已创建，等待 Shell 执行环境。/g, "Execution job created; waiting for Shell environment."],
+  [/执行任务已创建，等待 Playwright Runner。/g, "Execution job created; waiting for Playwright Runner."],
+  [/开始执行生成后的 Playwright 脚本。/g, "Started executing Playwright script."],
+  [/Playwright 脚本执行完成。/g, "Playwright script execution completed."],
+  [/任务执行链：跳过用例自带前置；普通步骤失败默认中止主链，标为始终执行（always）的清理步骤仍会执行。/g, "Workflow execution: skipping case preconditions; step failures stop the main chain while steps marked 'always' still run."],
+  [/执行失败:/g, "Execution failed:"],
+  [/脚本动作 ·/g, "Action ·"],
+  [/设置响应 ·/g, "Set result ·"],
+  [/等待人工输入 ·/g, "Waiting for human input ·"],
+  [/进程重启导致中断/g, "Interrupted by process restart"],
+]
+
+export const translateRunLogLine = (line: string): string => {
+  if (lang === "zh") return line
+  let out = line
+  for (const [pattern, replacement] of LOG_REPLACEMENTS_EN) {
+    out = out.replace(pattern, replacement)
+  }
+  return out
 }
 
 export const translateTestType = (type: string) => {

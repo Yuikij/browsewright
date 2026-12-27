@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-0.1.0}"
-URL="https://github.com/Yuikij/browsewright-runner/releases/download/v${VERSION}/browsewright-runner-${VERSION}.tar.gz"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEFAULT_VERSION="$(node -p "require('${ROOT_DIR}/package.json').version" 2>/dev/null || echo "0.12.1")"
+VERSION="${1:-$DEFAULT_VERSION}"
+URL="https://github.com/Yuikij/browsewright/releases/download/v${VERSION}/browsewright-runner-${VERSION}.tar.gz"
 
 echo "Checking $URL"
 curl -fsSI "$URL"

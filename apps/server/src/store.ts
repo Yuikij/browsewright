@@ -102,6 +102,12 @@ class PersistentStore {
       }
     }
     this.browserMcp.beforeLaunchAuthProfile = async ({ authProfileId, userDataDir }) => {
+      if (this.authLoginSandboxService.hasActiveSessionForAuthProfile(authProfileId)) {
+        throw Object.assign(
+          new Error("An interactive login sandbox is currently open for this auth profile. Save or close it before switching."),
+          { statusCode: 409 },
+        )
+      }
       await this.playwrightBridge.releaseForAuthProfile(authProfileId)
       await this.playwrightBridge.releaseByUserDataDir(userDataDir)
     }
@@ -124,6 +130,7 @@ class PersistentStore {
         const ts = run.finishedAt ? Date.parse(run.finishedAt) : Date.parse(run.startedAt)
         if (Number.isFinite(ts) && ts < cutoff) {
           try {
+            this.db.delivery.deleteRunChecks(run.id)
             this.db.deleteRun(run.id)
             void removeArtifactDirs([run.id])
           } catch (err) {
@@ -181,7 +188,7 @@ class PersistentStore {
     const vision = this.visionService.getPublicConfig().vision
     return {
       ready: Boolean(this.schedulerStartedAt),
-      runnerVersion: "0.12.0-local.2",
+      runnerVersion: "0.12.1",
       localOcrConfigured: this.visionService.isLocalOcrConfigured(),
       visionProvider: vision.provider,
       shellEnabled: isShellEnabled(),
@@ -283,6 +290,7 @@ class PersistentStore {
     )
     if (profile.usePersistentProfile !== false) {
       await this.playwrightBridge.releaseForAuthProfile(profileId)
+      await this.browserMcp.releaseForAuthProfile(profileId)
       const profileDir = resolvePersistentProfileDir(profileId)
       await mkdir(profileDir, { recursive: true })
       await writeFile(join(profileDir, ".reseed-storage-state"), now(), "utf8").catch(() => undefined)
@@ -482,6 +490,7 @@ class PersistentStore {
   async startAuthLoginSandbox(request: StartAuthLoginSandboxRequest) {
     if (request.authProfileId) {
       await this.playwrightBridge.releaseForAuthProfile(request.authProfileId)
+      await this.browserMcp.releaseForAuthProfile(request.authProfileId)
     }
     return this.authLoginSandboxService.start(request)
   }
@@ -509,9 +518,22 @@ class PersistentStore {
     const run = this.db.getRun(runId)
     if (!run) return "not_found"
     if (this.isRunActive(run)) return "active"
+    this.db.delivery.deleteRunChecks(runId)
     this.db.deleteRun(runId)
     await removeArtifactDirs([runId])
     return "deleted"
+  }
+
+  isRunAuthorizedByTaskLink(linkId: string, target: { taskRunId?: string; runId?: string }): boolean {
+    if (!linkId || !linkId.startsWith("lnk_")) return false
+    const link = this.db.getTaskLink(linkId)
+    if (!link?.taskRunId) return false
+    if (target.taskRunId && target.taskRunId === link.taskRunId) return true
+    if (target.runId) {
+      const taskRun = this.db.getTaskRun(link.taskRunId)
+      return Boolean(taskRun?.runIds.includes(target.runId))
+    }
+    return false
   }
 
   async deleteRunArtifacts(runId: string): Promise<ExecutionRun | "not_found" | "active"> {

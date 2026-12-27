@@ -5,18 +5,20 @@ services:
     restart: unless-stopped
     shm_size: "2gb"
     ports:
-      - "8787:8787"
+      # Bind to localhost by default. For remote/LAN access, set BROWSEWRIGHT_BIND_HOST=0.0.0.0
+      # and enable BROWSEWRIGHT_AUTH_ENABLED=true with a strong BROWSEWRIGHT_ADMIN_PASSWORD.
+      - "${BROWSEWRIGHT_BIND_HOST:-127.0.0.1}:8787:8787"
     environment:
+      NODE_ENV: "production"
       HOST: "${HOST:-0.0.0.0}"
       PORT: "8787"
       DATA_DIR: "/var/lib/browsewright"
       BROWSEWRIGHT_CONFIG_DIR: "/var/lib/browsewright/config"
-      APP_ORIGIN: "http://localhost:8787"
+      APP_ORIGIN: "${APP_ORIGIN:-http://localhost:8787}"
       HEADLESS: "false"
       BROWSER_BACKEND: "patchright"
       BROWSEWRIGHT_SHELL_ENABLED: "${BROWSEWRIGHT_SHELL_ENABLED:-false}"
-      # 风控站点（如淘宝详情页）的决定性因素是出口 IP 信誉。机房/被刷过的 IP 会触发 punish 页，
-      # 即便人工滑过滑块也会返回 FWqx。挂一个住宅/干净代理可显著降低触发率。留空则不走代理。
+      # Optional outbound proxy for sites sensitive to datacenter IP reputation.
       BROWSER_PROXY: "${BROWSER_PROXY:-}"
       BROWSER_PROXY_BYPASS: "${BROWSER_PROXY_BYPASS:-}"
       BROWSER_PROXY_USERNAME: "${BROWSER_PROXY_USERNAME:-}"

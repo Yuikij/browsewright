@@ -7,30 +7,31 @@ import type {
   UpsertAuthProfileRequest,
 } from "@browsewright/shared"
 import { store } from "../store.js"
+import { assertSafeId } from "../services/common.js"
 import { wrapDeleteOperation } from "./errorHandlers.js"
-import { decorateAuthProfile, decorateAuthProfiles } from "../services/authProfile.utils.js"
-
-const redactAuthProfile = (profile: AuthProfile) => {
-  const { storageStateJson: _secret, ...safe } = decorateAuthProfile(profile)!
-  return { ...safe, hasSession: Boolean(profile.storageStateJson) }
-}
+import { redactAuthProfile, redactAuthProfiles } from "../services/authProfile.utils.js"
 
 export async function authProfilesRoutes(app: FastifyInstance) {
   app.get("/projects/:projectId/auth-profiles", async (request): Promise<ApiEnvelope<AuthProfile[]>> => {
     const { projectId } = request.params as { projectId: string }
+    assertSafeId(projectId, "projectId")
     const profiles = await store.listAuthProfiles(projectId)
-    return { data: decorateAuthProfiles(profiles) }
+    return { data: redactAuthProfiles(profiles) }
   })
 
   app.post("/projects/:projectId/auth-profiles", async (request) => {
     const { projectId } = request.params as { projectId: string }
+    assertSafeId(projectId, "projectId")
     const body = (request.body ?? {}) as Omit<UpsertAuthProfileRequest, "projectId">
+    if (body.id) assertSafeId(body.id, "authProfileId")
     const saved = await store.saveAuthProfile({ ...body, projectId })
     return { data: redactAuthProfile(saved) }
   })
 
   app.delete("/projects/:projectId/auth-profiles/:profileId", async (request, reply) => {
     const { projectId, profileId } = request.params as { projectId: string; profileId: string }
+    assertSafeId(projectId, "projectId")
+    assertSafeId(profileId, "authProfileId")
     const existing = await store.getAuthProfile(profileId)
     if (!existing || existing.projectId !== projectId) {
       reply.code(404)
@@ -45,17 +46,22 @@ export async function authProfilesRoutes(app: FastifyInstance) {
 
   app.get("/auth-profiles/:profileId", async (request): Promise<ApiEnvelope<AuthProfile | null>> => {
     const { profileId } = request.params as { profileId: string }
+    assertSafeId(profileId, "authProfileId")
     const profile = await store.getAuthProfile(profileId)
-    return { data: decorateAuthProfile(profile) ?? null }
+    return { data: profile ? redactAuthProfile(profile) : null }
   })
 
   app.post("/auth-profiles", async (request): Promise<ApiEnvelope<AuthProfile>> => {
-    const profile = await store.saveAuthProfile(request.body as UpsertAuthProfileRequest)
-    return { data: decorateAuthProfile(profile)! }
+    const body = request.body as UpsertAuthProfileRequest
+    if (body?.id) assertSafeId(body.id, "authProfileId")
+    if (body?.projectId) assertSafeId(body.projectId, "projectId")
+    const profile = await store.saveAuthProfile(body)
+    return { data: redactAuthProfile(profile) }
   })
 
   app.delete("/auth-profiles/:profileId", async (request): Promise<ApiEnvelope<void>> => {
     const { profileId } = request.params as { profileId: string }
+    assertSafeId(profileId, "authProfileId")
     await wrapDeleteOperation(
       () => store.deleteAuthProfile(profileId),
       "无法删除该登录态配置：该配置正在被其他资源引用。请先解除相关引用后再删除。",
@@ -66,19 +72,22 @@ export async function authProfilesRoutes(app: FastifyInstance) {
   // 手动覆盖 / 清除"登录后 URL"：override 与 auto 互不影响，下次刷新只覆盖 auto。
   app.patch("/auth-profiles/:profileId/post-login-url", async (request): Promise<ApiEnvelope<AuthProfile>> => {
     const { profileId } = request.params as { profileId: string }
+    assertSafeId(profileId, "authProfileId")
     const body = (request.body ?? {}) as UpdateAuthProfilePostLoginUrlRequest
     const updated = await store.setAuthProfilePostLoginUrl(profileId, body.postLoginUrl ?? null)
-    return { data: decorateAuthProfile(updated)! }
+    return { data: redactAuthProfile(updated) }
   })
 
   // 导入外部采集的登录态（storageState JSON）。
   const handleImport = async (request: { params: unknown; body: unknown }, reply: { code: (n: number) => void }) => {
     const { profileId } = request.params as { profileId: string }
+    assertSafeId(profileId, "authProfileId")
     const body = (request.body ?? {}) as ImportAuthProfileStateRequest
     if (!body.projectId || !body.storageStateJson) {
       reply.code(400)
       throw new Error("缺少 projectId 或 storageStateJson")
     }
+    assertSafeId(body.projectId, "projectId")
     const updated = await store.importAuthProfileState(profileId, {
       projectId: body.projectId,
       storageStateJson: body.storageStateJson,
@@ -86,7 +95,7 @@ export async function authProfilesRoutes(app: FastifyInstance) {
       postLoginUrl: body.postLoginUrl,
     })
     reply.code(200)
-    return { data: decorateAuthProfile(updated)! }
+    return { data: redactAuthProfile(updated) }
   }
   app.post("/auth-profiles/:profileId/import", handleImport)
   app.post("/auth-profiles/:profileId/states/import", handleImport)

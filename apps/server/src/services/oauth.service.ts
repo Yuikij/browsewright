@@ -3,8 +3,8 @@ import type { DatabaseSync } from "node:sqlite"
 import type { OAuthClientSummary, OAuthPairingCodeResponse } from "@browsewright/shared"
 
 /**
- * OAuth 2.1 authorization-server state + one-time pairing codes for remote MCP clients
- * (adapted from chatcode's auth store). Tokens are persisted only as SHA-256 hashes.
+ * OAuth 2.1 authorization-server state + one-time pairing codes for remote MCP clients.
+ * Tokens are persisted only as SHA-256 hashes.
  */
 
 export const OAUTH_SCOPES = ["browser.mcp", "offline_access"] as const

@@ -1,10 +1,14 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
 const SECRET_PREFIX = "enc:v1:"
 const CIPHER_ALGORITHM = "aes-256-gcm"
 const IV_BYTES = 12
+const AUTO_KEY_FILENAME = ".secret.key"
 
 let cachedKeyMaterial: { source: string; key: Buffer } | null = null
+let autoKeyMaterial: string | null = null
 const warnedMessages = new Set<string>()
 
 const warnOnce = (message: string) => {
@@ -15,8 +19,36 @@ const warnOnce = (message: string) => {
   console.warn(`[Browsewright] ${message}`)
 }
 
+/**
+ * Provision or load a local at-rest encryption key when BROWSEWRIGHT_SECRET_KEY is not set.
+ * Keeps newly saved cookies and API keys encrypted on disk without requiring manual setup.
+ */
+export const initAutoSecretKey = (dir: string): void => {
+  if (process.env.BROWSEWRIGHT_SECRET_KEY?.trim()) {
+    return
+  }
+  try {
+    mkdirSync(dir, { recursive: true })
+    const keyPath = join(dir, AUTO_KEY_FILENAME)
+    if (existsSync(keyPath)) {
+      const existing = readFileSync(keyPath, "utf8").trim()
+      if (existing.length >= 32) {
+        autoKeyMaterial = existing
+        cachedKeyMaterial = null
+        return
+      }
+    }
+    const generated = randomBytes(32).toString("hex")
+    writeFileSync(keyPath, generated, { mode: 0o600, encoding: "utf8" })
+    autoKeyMaterial = generated
+    cachedKeyMaterial = null
+  } catch (error) {
+    warnOnce(`Could not initialize automatic at-rest secret key: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
 const resolveKeyMaterial = (): Buffer | null => {
-  const source = process.env.BROWSEWRIGHT_SECRET_KEY?.trim()
+  const source = process.env.BROWSEWRIGHT_SECRET_KEY?.trim() || autoKeyMaterial
   if (!source) {
     cachedKeyMaterial = null
     return null

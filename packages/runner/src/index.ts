@@ -21,7 +21,7 @@ export const createExecutionTemplate = ({ runId, project, testCase, script, test
   const shellOnly = testBaseUrl === "about:blank" && /\bbw\.shell\s*\(/.test(script.code)
   const steps = [
     createExecutionStep(runId, 1, shellOnly ? "准备命令执行环境" : "初始化浏览器与 Trace", `准备执行 ${project.name} / ${testCase.caseCode} / 脚本 v${script.version}`, "orchestration"),
-    createExecutionStep(runId, 2, shellOnly ? "执行 Shell 脚本" : "执行 Playwright 脚本", shellOnly ? "执行命令并实时记录输出。" : "执行由 Copilot 代理能力生成或维护的测试脚本。", "target"),
+    createExecutionStep(runId, 2, shellOnly ? "执行 Shell 脚本" : "执行 Playwright 脚本", shellOnly ? "执行命令并实时记录输出。" : "执行自动化脚本并采集页面证据。", "target"),
     createExecutionStep(runId, 3, "归档产物与关闭会话", shellOnly ? "保存命令输出与执行产物。" : "保存 trace、video 与关键截图。", "archive"),
   ]
 

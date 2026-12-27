@@ -37,6 +37,7 @@ export interface BrowserMcpLiveSessionInfo {
   viewport: { width: number; height: number }
   pages: BrowserMcpPageInfo[]
   allowTakeover: boolean
+  takeoverActive?: boolean
   viewerCount: number
   activeAuthProfile?: { id: string; name: string } | null
   recentActions: BrowserMcpActionEntry[]

@@ -65,18 +65,20 @@ const escapeHtml = (value: string) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
 
-/** 自包含的接口文档 + 测试表单页面（满足「llm 生成完脚本后有文档展示，可输出参数测试」）。 */
-const renderApiDocHtml = (doc: ContractDoc): string => {
+/** Self-contained bilingual API docs + live invoke tester page. */
+const renderApiDocHtml = (doc: ContractDoc, lang: "en" | "zh"): string => {
+  const zh = lang === "zh"
+  const otherLang = zh ? "en" : "zh"
   const fieldRows = (fields: CaseContract["params"]) =>
     fields.length === 0
-      ? `<tr><td colspan="4" class="muted">（无）</td></tr>`
+      ? `<tr><td colspan="4" class="muted">${zh ? "（无）" : "(none)"}</td></tr>`
       : fields
           .map(
             (f) => `<tr>
         <td><code>${escapeHtml(f.name)}</code></td>
         <td>${escapeHtml(f.type)}${f.format ? ` <span class="muted">(${escapeHtml(f.format)})</span>` : ""}</td>
         <td>${f.required ? "✔" : ""}</td>
-        <td>${escapeHtml(f.description ?? "")}${f.default !== undefined ? ` <span class="muted">默认: ${escapeHtml(JSON.stringify(f.default))}</span>` : ""}</td>
+        <td>${escapeHtml(f.description ?? "")}${f.default !== undefined ? ` <span class="muted">${zh ? "默认" : "default"}: ${escapeHtml(JSON.stringify(f.default))}</span>` : ""}</td>
       </tr>`,
           )
           .join("")
@@ -86,7 +88,7 @@ const renderApiDocHtml = (doc: ContractDoc): string => {
       const id = `p_${f.name}`
       const label = `${escapeHtml(f.name)}${f.required ? " *" : ""} <span class="muted">${escapeHtml(f.type)}</span>`
       if (f.type === "boolean") {
-        return `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-name="${escapeHtml(f.name)}" data-type="${f.type}"><option value="">(未设置)</option><option value="true">true</option><option value="false">false</option></select></div>`
+        return `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-name="${escapeHtml(f.name)}" data-type="${f.type}"><option value="">${zh ? "(未设置)" : "(unset)"}</option><option value="true">true</option><option value="false">false</option></select></div>`
       }
       const placeholder = f.type === "array" || f.type === "object" ? "JSON" : f.format === "uri" ? "https://..." : ""
       return `<div class="field"><label for="${id}">${label}</label><input id="${id}" data-name="${escapeHtml(f.name)}" data-type="${f.type}" placeholder="${placeholder}" value="${f.default !== undefined && typeof f.default !== "object" ? escapeHtml(String(f.default)) : ""}"/></div>`
@@ -94,13 +96,19 @@ const renderApiDocHtml = (doc: ContractDoc): string => {
     .join("")
 
   const enabledBadge = doc.apiEnabled
-    ? `<span class="badge ok">API 已开启</span>`
-    : `<span class="badge warn">API 未开启</span>`
+    ? `<span class="badge ok">${zh ? "API 已开启" : "API Enabled"}</span>`
+    : `<span class="badge warn">${zh ? "API 未开启" : "API Disabled"}</span>`
 
-  return `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(doc.caseCode)} · API 文档</title>
+  const sendLabel = zh ? "发送请求" : "Send Request"
+  const sendingLabel = zh ? "请求中…" : "Sending…"
+  const failPrefix = zh ? "请求失败: " : "Request failed: "
+
+  return `<!doctype html><html lang="${zh ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(doc.caseCode)} · ${zh ? "API 文档" : "API Docs"}</title>
 <style>
   body{max-width:880px;margin:2rem auto;padding:0 1rem;font:15px/1.6 -apple-system,Segoe UI,Roboto,"Helvetica Neue",sans-serif;color:#1a1a1a}
+  .topbar{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+  .lang-link{font-size:.85rem;color:#2563eb;text-decoration:none}
   h1{font-size:1.4rem;margin-bottom:.2rem}
   h2{font-size:1.05rem;margin-top:1.8rem;border-bottom:1px solid #eee;padding-bottom:.3rem}
   code{background:#f5f5f5;padding:.1rem .3rem;border-radius:4px}
@@ -118,24 +126,24 @@ const renderApiDocHtml = (doc: ContractDoc): string => {
   pre{background:#0f172a;color:#e2e8f0;padding:1rem;border-radius:8px;overflow:auto;font-size:.85rem}
   .endpoint{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:.6rem .8rem;font-family:ui-monospace,Menlo,monospace;font-size:.9rem}
 </style></head><body>
-<h1>${escapeHtml(doc.caseCode)} ${enabledBadge}</h1>
+<div class="topbar"><h1>${escapeHtml(doc.caseCode)} ${enabledBadge}</h1><a class="lang-link" href="?lang=${otherLang}">${zh ? "EN" : "中文"}</a></div>
 <p class="muted">${escapeHtml(doc.purpose || "")}</p>
 <div class="endpoint"><b>POST</b> <span id="endpoint"></span></div>
-${doc.contract ? "" : `<p class="badge warn">该用例尚未定义契约（contract）。</p>`}
+${doc.contract ? "" : `<p class="badge warn">${zh ? "该用例尚未定义契约（contract）。" : "No API contract defined for this case yet."}</p>`}
 
-<h2>入参（params）</h2>
-<table><thead><tr><th>名称</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+<h2>${zh ? "入参（params）" : "Parameters (params)"}</h2>
+<table><thead><tr><th>${zh ? "名称" : "Name"}</th><th>${zh ? "类型" : "Type"}</th><th>${zh ? "必填" : "Required"}</th><th>${zh ? "说明" : "Description"}</th></tr></thead>
 <tbody>${fieldRows(doc.contract?.params ?? [])}</tbody></table>
 
-<h2>响应（response）</h2>
-<table><thead><tr><th>名称</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+<h2>${zh ? "响应（response）" : "Response (response)"}</h2>
+<table><thead><tr><th>${zh ? "名称" : "Name"}</th><th>${zh ? "类型" : "Type"}</th><th>${zh ? "必填" : "Required"}</th><th>${zh ? "说明" : "Description"}</th></tr></thead>
 <tbody>${fieldRows(doc.contract?.response ?? [])}</tbody></table>
 
-<h2>在线测试</h2>
-${doc.apiEnabled && doc.contract ? `<form id="invoke-form">${formInputs || `<p class="muted">无入参</p>`}<button type="submit">发送请求</button></form>` : `<p class="muted">用例未开启 API 或未定义契约，无法测试。</p>`}
+<h2>${zh ? "在线测试" : "Try It Live"}</h2>
+${doc.apiEnabled && doc.contract ? `<form id="invoke-form">${formInputs || `<p class="muted">${zh ? "无入参" : "No parameters"}</p>`}<button type="submit">${sendLabel}</button></form>` : `<p class="muted">${zh ? "用例未开启 API 或未定义契约，无法测试。" : "Enable API and define a contract before testing."}</p>`}
 <pre id="result" style="display:none"></pre>
 
-<h2>参数 Schema (JSON Schema)</h2>
+<h2>${zh ? "参数 Schema (JSON Schema)" : "Input Schema (JSON Schema)"}</h2>
 <pre>${escapeHtml(JSON.stringify(doc.paramsSchema ?? {}, null, 2))}</pre>
 
 <script>
@@ -146,7 +154,7 @@ ${doc.apiEnabled && doc.contract ? `<form id="invoke-form">${formInputs || `<p c
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = form.querySelector("button");
-      btn.disabled = true; btn.textContent = "请求中…";
+      btn.disabled = true; btn.textContent = ${JSON.stringify(sendingLabel)};
       const params = {};
       for (const el of form.querySelectorAll("[data-name]")) {
         const raw = el.value;
@@ -164,9 +172,9 @@ ${doc.apiEnabled && doc.contract ? `<form id="invoke-form">${formInputs || `<p c
         const json = await res.json();
         out.textContent = "HTTP " + res.status + "\\n" + JSON.stringify(json, null, 2);
       } catch (err) {
-        out.textContent = "请求失败: " + err;
+        out.textContent = ${JSON.stringify(failPrefix)} + err;
       } finally {
-        btn.disabled = false; btn.textContent = "发送请求";
+        btn.disabled = false; btn.textContent = ${JSON.stringify(sendLabel)};
       }
     });
   }
@@ -308,14 +316,22 @@ export async function caseApiRoutes(app: FastifyInstance) {
     return result
   })
 
-  // 自包含 HTML 文档 + 在线测试表单。
+  // Self-contained bilingual HTML API docs + live test form.
   app.get("/test-cases/:testCaseId/api-doc", async (request, reply) => {
     const params = z.object({ testCaseId: z.string() }).parse(request.params)
+    const query = (request.query ?? {}) as { lang?: string }
+    const acceptLang = String(request.headers["accept-language"] ?? "").toLowerCase()
+    const docLang: "en" | "zh" =
+      query.lang === "zh" || query.lang === "en"
+        ? query.lang
+        : acceptLang.startsWith("zh") || acceptLang.includes(",zh")
+          ? "zh"
+          : "en"
     const testCase = await store.getTestCase(params.testCaseId)
     if (!testCase) {
-      reply.code(404).type("text/html").send("<h1>用例不存在</h1>")
+      reply.code(404).type("text/html").send(docLang === "zh" ? "<h1>用例不存在</h1>" : "<h1>Test case not found</h1>")
       return
     }
-    reply.type("text/html; charset=utf-8").send(renderApiDocHtml(buildContractDoc(store.delivery.live(testCase))))
+    reply.type("text/html; charset=utf-8").send(renderApiDocHtml(buildContractDoc(store.delivery.live(testCase)), docLang))
   })
 }

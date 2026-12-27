@@ -1,5 +1,6 @@
 import type { Grant } from "./db/delivery.js"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import { existsSync } from "node:fs"
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 
 export type LlmScope = "shared" | "per_user"
@@ -14,6 +15,63 @@ export interface AuthSession {
   user: AuthUser | null
   authEnabled: boolean
   llmScope: LlmScope
+}
+
+export const IN_DOCKER = existsSync("/.dockerenv")
+export const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
+
+export const firstHeaderValue = (value: string | string[] | undefined): string | undefined => {
+  if (typeof value === "string") return value.split(",")[0]?.trim() || undefined
+  if (Array.isArray(value)) return value[0]?.split(",")[0]?.trim() || undefined
+  return undefined
+}
+
+export const stripPort = (host: string): string => {
+  const lower = host.toLowerCase().trim()
+  if (lower.startsWith("[")) {
+    const end = lower.indexOf("]")
+    return end >= 0 ? lower.slice(0, end + 1) : lower
+  }
+  return lower.replace(/:\d+$/, "")
+}
+
+export const isPrivateDockerBridgeIp = (rawIp: string): boolean => {
+  const ip = rawIp.replace(/^::ffff:/, "")
+  if (/^10\./.test(ip) || /^192\.168\./.test(ip)) return true
+  const m = ip.match(/^172\.(\d{1,3})\./)
+  if (m) {
+    const second = Number(m[1])
+    return second >= 16 && second <= 31
+  }
+  return false
+}
+
+export const isRawLoopbackPeer = (request: FastifyRequest): boolean => {
+  const rawIp = (request.socket.remoteAddress || request.ip || "").toLowerCase()
+  return rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1"
+}
+
+export function isLocalDirectRequest(request: FastifyRequest): boolean {
+  if (
+    request.headers["x-forwarded-for"] ||
+    request.headers["x-forwarded-host"] ||
+    request.headers["cf-connecting-ip"] ||
+    request.headers.forwarded
+  ) {
+    return false
+  }
+  const hostName = stripPort(firstHeaderValue(request.headers.host) ?? "")
+  if (!hostName || !LOOPBACK_NAMES.has(hostName)) {
+    return false
+  }
+  const rawIp = (request.socket.remoteAddress || request.ip || "").toLowerCase()
+  if (rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1") {
+    return true
+  }
+  if (IN_DOCKER && isPrivateDockerBridgeIp(rawIp)) {
+    return true
+  }
+  return false
 }
 
 export const authEnabled = ["1", "true", "yes", "on"].includes(
@@ -113,12 +171,67 @@ export const registerAuthHook = (
   app: FastifyInstance,
   resolveUser: (token: string | undefined) => AuthUser | null,
   resolveGrant: (token: string) => Grant | undefined,
+  isTaskLinkAuthorized?: (linkId: string, target: { taskRunId?: string; runId?: string }) => boolean,
 ) => {
+  const allowInsecureNoAuth = ["1", "true", "yes", "on"].includes(
+    (process.env.BROWSEWRIGHT_ALLOW_INSECURE_NO_AUTH ?? "").toLowerCase(),
+  )
+
+  const isAdminOnlyRoute = (method: string, route?: string) => {
+    if (!route) return false
+    if (method === "PUT" && route === "/api/settings/capabilities") return true
+    if ((method === "POST" || method === "DELETE") && (route === "/api/settings/ssh-hosts" || route === "/api/settings/ssh-hosts/:name")) return true
+    if (
+      route === "/api/browser-mcp/config" ||
+      route === "/api/browser-mcp/start" ||
+      route === "/api/browser-mcp/stop" ||
+      route === "/api/browser-mcp/pairing" ||
+      route === "/api/browser-mcp/oauth-clients/:clientId"
+    ) {
+      return method !== "GET"
+    }
+    return false
+  }
+
+  const isAuthorizedByTaskLink = (request: FastifyRequest, route?: string): boolean => {
+    if (!isTaskLinkAuthorized) return false
+    const params = (request.params ?? {}) as Record<string, string | undefined>
+    const query = (request.query ?? {}) as Record<string, string | undefined>
+
+    if (
+      (request.method === "GET" && route === "/api/task-links/:linkId") ||
+      (request.method === "POST" && route === "/api/task-links/:linkId/open")
+    ) {
+      return Boolean(params.linkId && params.linkId.startsWith("lnk_"))
+    }
+
+    const linkId = query.linkId?.trim()
+    if (!linkId || !linkId.startsWith("lnk_")) return false
+    if (request.method !== "GET" && request.method !== "HEAD") return false
+
+    if (route === "/api/task-runs/:taskRunId" || route === "/api/task-runs/:taskRunId/stream") {
+      return Boolean(params.taskRunId && isTaskLinkAuthorized(linkId, { taskRunId: params.taskRunId }))
+    }
+    if (
+      route === "/api/runs/:runId" ||
+      route === "/api/runs/:runId/stream" ||
+      route === "/api/runs/:runId/live"
+    ) {
+      return Boolean(params.runId && isTaskLinkAuthorized(linkId, { runId: params.runId }))
+    }
+    if (route === "/artifacts/*") {
+      const rel = String(params["*"] ?? "").replace(/^\/+/, "")
+      const runId = rel.split("/")[0]
+      return Boolean(runId && isTaskLinkAuthorized(linkId, { runId }))
+    }
+    return false
+  }
+
   app.addHook("preHandler", async (request, reply) => {
     const header = request.headers.authorization
     const route = request.routeOptions.url
     if (route === "/mcp/browser") {
-      // /mcp/browser handles OAuth 2.1 tokens, static agent grants, and RFC 9728 WWW-Authenticate challenges itself.
+      // /mcp/browser handles OAuth 2.1 tokens, workspace agent grants, and RFC 9728 WWW-Authenticate challenges itself.
       const user = resolveUser(getSessionToken(request))
       ;(request as FastifyRequest & { authUser?: AuthUser | null }).authUser = user
       return
@@ -148,9 +261,6 @@ export const registerAuthHook = (
         const globalAllowed =
           (request.method === "GET" &&
             ["/api/ready", "/api/sdk/script-dts", "/api/mcp/tools", "/api/settings/capabilities", "/api/settings/ssh-hosts"].includes(route ?? "")) ||
-          (request.method === "PUT" && route === "/api/settings/capabilities") ||
-          (request.method === "POST" && route === "/api/settings/vision/test") ||
-          (request.method === "POST" && route === "/api/settings/ssh-hosts") ||
           (request.method === "POST" && route === "/api/test-cases/:testCaseId/invoke")
         const isAccessRoute =
           route === "/api/projects/:projectId/access" || route === "/api/projects/:projectId/access/:id"
@@ -183,9 +293,13 @@ export const registerAuthHook = (
     const user = resolveUser(getSessionToken(request))
     ;(request as FastifyRequest & { authUser?: AuthUser | null }).authUser = user
 
-    if (!authEnabled) return
     const url = request.raw.url ?? ""
     const urlPath = url.split("?")[0] ?? url
+    if (
+      !authEnabled &&
+      (allowInsecureNoAuth || isLocalDirectRequest(request) || isOAuthRoute(urlPath) || isBrowserLiveRoute(urlPath))
+    )
+      return
     if (
       request.routeOptions.url !== "/artifacts/*" &&
       !isMcpRoute(request.routeOptions.url) &&
@@ -194,7 +308,13 @@ export const registerAuthHook = (
       (!url.startsWith("/api/") || isPublicApi(urlPath))
     )
       return
-    if (user) return
+    if (isAuthorizedByTaskLink(request, route)) return
+    if (user) {
+      if (authEnabled && isAdminOnlyRoute(request.method, route) && user.role !== "admin") {
+        return reply.code(403).send({ message: "Administrator privileges required" })
+      }
+      return
+    }
 
     return reply.code(401).send({ message: "Authentication required" })
   })

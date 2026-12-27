@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises"
 
 import type { KnowledgeEntry, KnowledgeFileContent, KnowledgeScriptApi, KnowledgeSearchHit, KnowledgeSearchResult, KnowledgeStats } from "@browsewright/shared"
 
-import { dataDir } from "./services/common.js"
+import { assertSafeId, dataDir } from "./services/common.js"
 
 const MAX_TEXT_READ_BYTES = 2_000_000
 const MAX_ASSET_BYTES = 100 * 1024 * 1024
@@ -63,7 +63,15 @@ export class KnowledgeService {
   constructor(private readonly baseDir: string) {}
 
   getProjectRoot(projectId: string) {
-    return join(this.baseDir, "knowledge", projectId)
+    assertSafeId(projectId, "projectId")
+    const parent = resolve(this.baseDir, "knowledge")
+    const target = resolve(parent, projectId)
+    if (!target.startsWith(`${parent}${sep}`)) {
+      const err = new Error("Invalid projectId path") as Error & { statusCode?: number }
+      err.statusCode = 400
+      throw err
+    }
+    return target
   }
 
   /**

@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs"
 import { join } from "node:path"
 import { BrowsewrightDatabase } from "../db.js"
-import { artifactsDir, createId, now } from "./common.js"
+import { artifactsDir, assertHttpOrBlankUrl, createId, now } from "./common.js"
 import {
   type RecorderAction,
   type RecorderInteractionRequest,
@@ -336,7 +336,7 @@ export class RecorderService {
       : pointerTarget
 
     if (interaction.url && interaction.type === "navigate") {
-      await page.goto(interaction.url, { waitUntil: "domcontentloaded" })
+      await page.goto(assertHttpOrBlankUrl(interaction.url), { waitUntil: "domcontentloaded" })
     } else if (interaction.type === "click" || interaction.type === "dblclick") {
       await page.mouse.click(interaction.x ?? 0, interaction.y ?? 0, { clickCount: interaction.type === "dblclick" ? 2 : 1 })
     } else if (interaction.type === "pointerdown") {

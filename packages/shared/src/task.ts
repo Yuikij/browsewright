@@ -138,4 +138,5 @@ export interface OpenTaskLinkResponse {
   task: Task
   taskRun: TaskRun | null
   autoStarted: boolean
+  caseSummaries?: Record<string, { caseCode: string; purpose: string }>
 }

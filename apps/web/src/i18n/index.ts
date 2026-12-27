@@ -47,6 +47,10 @@ if (import.meta.env.DEV) {
 /** 当前语言。切换语言会刷新页面，因此本值在一次页面生命周期内不变。 */
 export const lang: Lang = detectLang()
 
+if (typeof document !== "undefined") {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"
+}
+
 /**
  * 取当前语言的文案。支持 `{name}` 形式的插值占位符。
  * 未找到 key 时回退到中文文案，再回退到 key 本身。
@@ -71,6 +75,9 @@ export const setLang = (next: Lang): void => {
     window.localStorage.setItem(STORAGE_KEY, next)
   } catch {
     /* localStorage unavailable */
+  }
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next === "zh" ? "zh-CN" : "en"
   }
   window.location.reload()
 }

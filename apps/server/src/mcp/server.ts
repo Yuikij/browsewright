@@ -69,7 +69,7 @@ export function createBrowsewrightMcpServer(opts: CreateBrowsewrightMcpServerOpt
       ? operations(baseUrl, headers, projectId, mode === "operate", mode === "propose")
       : undefined
 
-  const server = new Server({ name: serverName, version: "0.2.0" }, { capabilities: { tools: {} } })
+  const server = new Server({ name: serverName, version: "0.12.1" }, { capabilities: { tools: {} } })
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     if (manager) return { tools: manager.tools }
@@ -154,12 +154,13 @@ export interface CreateBrowserMcpServerOptions {
   browserMcp: BrowserMcpService
   publicOrigin: string
   principal: string
+  grantProjectId?: string
 }
 
 export function createBrowserMcpServer(opts: CreateBrowserMcpServerOptions): Server {
-  const { browserMcp, publicOrigin, principal } = opts
+  const { browserMcp, publicOrigin, principal, grantProjectId } = opts
   const server = new Server(
-    { name: "browsewright-browser", version: "0.2.0" },
+    { name: "browsewright-browser", version: "0.12.1" },
     { capabilities: { tools: {} }, instructions: BROWSER_MCP_INSTRUCTIONS },
   )
 
@@ -178,7 +179,7 @@ export function createBrowserMcpServer(opts: CreateBrowserMcpServerOptions): Ser
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const toolName = request.params.name
     const args = (request.params.arguments ?? {}) as Record<string, unknown>
-    const result = await browserMcp.callTool(toolName, args, { publicOrigin, principal })
+    const result = await browserMcp.callTool(toolName, args, { publicOrigin, principal, grantProjectId })
     return {
       content: result.content,
       isError: result.isError,

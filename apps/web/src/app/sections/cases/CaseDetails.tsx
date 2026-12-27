@@ -5,13 +5,13 @@ import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card"
 import { inputClassName } from "../../components/ui/field"
-import { formatDateTime, formatDuration, translateStatus, translateTestType, resolveUrl } from "../../utils"
+import { formatDateTime, formatDuration, translateArtifactKind, translateStatus, translateTestType, resolveUrl } from "../../utils"
 import { RunExecutionFrame } from "../../components/run-execution-frame"
 import { LogPanel } from "../../components/log-panel"
 import { RunStatusBar } from "../../components/run-status-bar"
 import { TaskControlBar } from "../../components/TaskControlBar"
 import { CaseApiPanel } from "./CaseApiPanel"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 
 const translateRunPhase = (phase?: any) => {
   if (phase === "preconditions") return t("cases.phasePreconditions")
@@ -89,7 +89,7 @@ export function CaseDetails(props: CaseDetailsProps) {
                 className={`${inputClassName} h-8 text-xs font-mono bg-background/50 border-primary/10`}
                 value={quickRunUrl}
                 onChange={(e) => setQuickRunUrl(e.target.value)}
-                placeholder="可选 URL 覆盖（留空自动使用脚本 / 登录态默认 URL）"
+                placeholder={lang === "zh" ? "可选 URL 覆盖（留空自动使用脚本 / 登录态默认 URL）" : "Optional URL override (defaults to case / auth profile URL)"}
               />
             </div>
           </div>
@@ -246,7 +246,7 @@ export function CaseDetails(props: CaseDetailsProps) {
                       rel="noreferrer"
                       className="flex items-center justify-between rounded-xl border border-border bg-card/40 px-3 py-2 text-xs transition hover:bg-secondary/40"
                     >
-                      <strong>{artifact.kind === "video" ? t("cases.artifactVideo") : artifact.kind === "trace" ? t("cases.artifactTrace") : t("cases.artifactScreenshot")}</strong>
+                      <strong>{translateArtifactKind(artifact.kind)}</strong>
                       <span className="truncate text-muted-foreground text-[10px] max-w-[140px]">{artifact.name}</span>
                     </a>
                   ))}

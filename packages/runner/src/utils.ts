@@ -24,13 +24,24 @@ export const formatRuntimeValue = (value: unknown) => {
   }
 }
 
+const containsStructuralValue = (haystack: unknown, needle: unknown): boolean => {
+  if (Object.is(haystack, needle)) return true
+  if (haystack === null || typeof haystack !== "object") return false
+  if (needle !== null && typeof needle === "object") {
+    if (formatRuntimeValue(haystack) === formatRuntimeValue(needle)) return true
+  }
+  if (Array.isArray(haystack)) {
+    return haystack.some((item) => containsStructuralValue(item, needle))
+  }
+  return Object.values(haystack as Record<string, unknown>).some((value) => containsStructuralValue(value, needle))
+}
+
 export const isRuntimeOwnedData = (record: unknown, outputs: RuntimeOutput[], tempValues: Map<string, unknown>) => {
-  const needle = formatRuntimeValue(record)
   const haystacks = [
-    ...outputs.map((item) => formatRuntimeValue(item.value)),
-    ...[...tempValues.values()].map((item) => formatRuntimeValue(item)),
+    ...outputs.map((item) => item.value),
+    ...tempValues.values(),
   ]
-  return haystacks.some((item) => item === needle || item.includes(needle))
+  return haystacks.some((item) => containsStructuralValue(item, record))
 }
 
 export const toPublicArtifactUrl = (runId: string, fileName: string) => `/artifacts/${runId}/${fileName}`

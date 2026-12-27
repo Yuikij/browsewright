@@ -143,9 +143,27 @@ export class VisionService {
 
   public saveConfig(input: VisionCapabilityConfig): CapabilitiesConfig {
     const existing = this.loadStored().vision
+    const nextBaseUrl = input.baseUrl?.trim() ? normalizeBaseUrl(input.baseUrl) : undefined
+    const prevOrigin = (() => {
+      try {
+        return existing.baseUrl ? new URL(existing.baseUrl).origin : undefined
+      } catch {
+        return undefined
+      }
+    })()
+    const nextOrigin = (() => {
+      try {
+        return nextBaseUrl ? new URL(nextBaseUrl).origin : undefined
+      } catch {
+        return undefined
+      }
+    })()
+    const originChanged = Boolean(prevOrigin && nextOrigin && prevOrigin !== nextOrigin)
     const nextEncrypted =
       input.apiKey === undefined
-        ? existing.apiKeyEncrypted ?? null
+        ? originChanged
+          ? null
+          : existing.apiKeyEncrypted ?? null
         : input.apiKey.trim() === ""
           ? null
           : encryptStoredText(input.apiKey.trim())
@@ -153,9 +171,9 @@ export class VisionService {
     const next: StoredCapabilities = {
       vision: {
         provider: input.provider,
-        tesseractBin: input.tesseractBin?.trim() || undefined,
+        tesseractBin: undefined,
         ocrUrl: input.ocrUrl?.trim() ? normalizeBaseUrl(input.ocrUrl) : undefined,
-        baseUrl: input.baseUrl?.trim() ? normalizeBaseUrl(input.baseUrl) : undefined,
+        baseUrl: nextBaseUrl,
         model: input.model?.trim() || undefined,
         apiKeyEncrypted: nextEncrypted,
       },
@@ -165,8 +183,6 @@ export class VisionService {
   }
 
   public getEffectiveTesseractBin(): string | undefined {
-    const configured = this.loadStored().vision.tesseractBin
-    if (configured && isAbsolute(configured)) return configured
     const fromEnv = process.env.BROWSEWRIGHT_TESSERACT_BIN?.trim()
     return fromEnv && isAbsolute(fromEnv) ? fromEnv : undefined
   }

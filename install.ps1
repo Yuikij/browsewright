@@ -19,7 +19,7 @@
 .PARAMETER ServiceName
     Windows service name. Default: BrowsewrightRunner
 .PARAMETER Version
-    Install a specific release (e.g. 0.9.0) instead of the latest.
+    Install a specific release (e.g. 0.12.1) instead of the latest.
 .PARAMETER PackageUrl
     Install from a custom release tarball URL.
 .PARAMETER FromSource
@@ -38,7 +38,7 @@
     powershell -ExecutionPolicy Bypass -File install.ps1 -FromSource
 
     # Pin a version:
-    powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.9.0
+    powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.1
 
     # Uninstall (keep config and data):
     powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
@@ -82,6 +82,7 @@ $EnvFile     = Join-Path $ConfigDir "runner.env"
 $StartScript = Join-Path $InstallDir "start-runner.ps1"
 $Repo        = if ($env:BROWSEWRIGHT_RUNNER_REPO) { $env:BROWSEWRIGHT_RUNNER_REPO } else { "Yuikij/browsewright" }
 $NodeMajorRequired = 25
+$PnpmVersion = "10.20.0"
 $WinswUrl    = "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe"
 
 # Resolved at runtime by Resolve-Node / Resolve-Pnpm
@@ -226,6 +227,7 @@ function Resolve-Node {
         $ver = & $systemNode.Source -p "process.versions.node" 2>$null
         if ($ver -and [int]($ver -split "\.")[0] -ge $NodeMajorRequired) {
             $script:NodeExe = $systemNode.Source
+            $env:PATH = (Split-Path $script:NodeExe -Parent) + ";" + $env:PATH
             Write-Ok "Using system Node.js v$ver"
             return
         }
@@ -237,6 +239,7 @@ function Resolve-Node {
         $ver = & $bundledNode -p "process.versions.node" 2>$null
         if ($ver -and [int]($ver -split "\.")[0] -ge $NodeMajorRequired) {
             $script:NodeExe = $bundledNode
+            $env:PATH = (Split-Path $script:NodeExe -Parent) + ";" + $env:PATH
             Write-Ok "Using bundled Node.js v$ver"
             return
         }
@@ -264,34 +267,40 @@ function Resolve-Node {
     }
 
     $script:NodeExe = $bundledNode
+    $env:PATH = (Split-Path $script:NodeExe -Parent) + ";" + $env:PATH
     $ver = & $bundledNode -p "process.versions.node"
     Write-Ok "Bundled Node.js v$ver installed to $NodeDir"
 }
 
 # -- pnpm --------------------------------------------------------------------
-# Prefers a system pnpm; otherwise downloads the standalone pnpm binary into
-# <InstallDir>\tools (self-contained, no npm global prefix needed).
+# Prefers a system pnpm 10.x; otherwise downloads the pinned standalone pnpm
+# binary into <InstallDir>\tools (self-contained, no npm global prefix needed).
 function Resolve-Pnpm {
     Write-Step "Checking pnpm..."
 
     $systemPnpm = Get-Command pnpm -ErrorAction SilentlyContinue
     if ($systemPnpm) {
-        $script:PnpmExe = $systemPnpm.Source
-        $ver = & $script:PnpmExe --version
-        Write-Ok "Using system pnpm v$ver"
-        return
+        $ver = & $systemPnpm.Source --version 2>$null
+        if ($ver -and [int]($ver -split "\.")[0] -eq 10) {
+            $script:PnpmExe = $systemPnpm.Source
+            Write-Ok "Using system pnpm v$ver"
+            return
+        }
+        Write-Warn2 "System pnpm v$ver found, but pnpm 10.x is required; using bundled pnpm $PnpmVersion."
     }
 
     $bundledPnpm = Join-Path $ToolsDir "pnpm.exe"
-    if (-not (Test-Path $bundledPnpm)) {
-        Write-Host "  Downloading standalone pnpm..." -ForegroundColor DarkGray
+    $bundledVer = if (Test-Path $bundledPnpm) { & $bundledPnpm --version 2>$null } else { "" }
+    if (-not (Test-Path $bundledPnpm) -or ($bundledVer -and [int]($bundledVer -split "\.")[0] -ne 10)) {
+        Write-Host "  Downloading standalone pnpm v$PnpmVersion..." -ForegroundColor DarkGray
         New-Item -ItemType Directory -Force -Path $ToolsDir | Out-Null
         $arch = Get-WindowsArch
+        $pnpmBase = "https://github.com/pnpm/pnpm/releases/download/v$PnpmVersion"
         try {
-            Invoke-WebRequest -Uri "https://github.com/pnpm/pnpm/releases/latest/download/pnpm-win-$arch.exe" -OutFile $bundledPnpm -UseBasicParsing
+            Invoke-WebRequest -Uri "$pnpmBase/pnpm-win-$arch.exe" -OutFile $bundledPnpm -UseBasicParsing
         } catch {
             if ($arch -ne "x64") {
-                Invoke-WebRequest -Uri "https://github.com/pnpm/pnpm/releases/latest/download/pnpm-win-x64.exe" -OutFile $bundledPnpm -UseBasicParsing
+                Invoke-WebRequest -Uri "$pnpmBase/pnpm-win-x64.exe" -OutFile $bundledPnpm -UseBasicParsing
             } else { throw }
         }
     }
@@ -398,6 +407,7 @@ function Write-RunnerConfig {
     }
     Write-Step "Writing default configuration..."
     $lines = @(
+        "NODE_ENV=production"
         "PORT=$Port"
         "DATA_DIR=$DataDir"
         "APP_ORIGIN=http://localhost:$Port"
@@ -432,6 +442,7 @@ if (Test-Path $ConfigFile) {
     }
 }
 
+if (-not $env:NODE_ENV)   { $env:NODE_ENV   = "production" }
 if (-not $env:PORT)       { $env:PORT       = "__PORT__" }
 if (-not $env:DATA_DIR)   { $env:DATA_DIR   = "__DATA_DIR__" }
 if (-not $env:APP_ORIGIN) { $env:APP_ORIGIN = "http://localhost:$env:PORT" }

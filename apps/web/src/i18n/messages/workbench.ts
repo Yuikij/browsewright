@@ -3,8 +3,8 @@ import type { I18nModule } from "../index.js"
 export const workbench: I18nModule = {
   zh: {
     // WorkbenchSection
-    "wb.workbenchTitle": "AI 自动化脚本工作台",
-    "wb.workbenchEmptyDescription": "选择测试用例后，可生成脚本、保存录制结果、查看历史版本，并在当前工作台内直接验证已有脚本。",
+    "wb.workbenchTitle": "脚本工作台",
+    "wb.workbenchEmptyDescription": "选择测试用例后，可编辑脚本、保存录制结果、查看历史版本，并直接验证已有脚本。",
     "wb.goToCases": "前往测试集与用例",
     "wb.breadcrumbCases": "测试集与用例",
     "wb.tabCodeView": "代码视图",
@@ -31,7 +31,10 @@ export const workbench: I18nModule = {
     "wb.saveAsNewVersion": "保存为新版本",
     "wb.discardChanges": "放弃修改",
     "wb.edit": "编辑",
-    "wb.noScriptYet": "尚未生成自动化脚本。请选择左侧模式并开始生成或录制。",
+    "wb.editCode": "编辑脚本",
+    "wb.saveScript": "保存脚本",
+    "wb.saving": "保存中…",
+    "wb.noScriptYet": "尚未有自动化脚本。可点击「编辑脚本」编写、录制或通过 MCP 生成。",
     "wb.aiScriptRewrite": "AI 脚本改写",
     "wb.noVersion": "无版本",
     "wb.chatOrExecute": "可对话，也可直接执行",
@@ -156,8 +159,8 @@ export const workbench: I18nModule = {
   },
   en: {
     // WorkbenchSection
-    "wb.workbenchTitle": "AI Automation Script Workbench",
-    "wb.workbenchEmptyDescription": "Select a test case to generate scripts, save recordings, browse version history, and verify existing scripts right in this workbench.",
+    "wb.workbenchTitle": "Script Workbench",
+    "wb.workbenchEmptyDescription": "Select a test case to edit scripts, save recordings, browse version history, and verify existing scripts.",
     "wb.goToCases": "Go to Test Suites & Cases",
     "wb.breadcrumbCases": "Test Suites & Cases",
     "wb.tabCodeView": "Code View",
@@ -184,7 +187,10 @@ export const workbench: I18nModule = {
     "wb.saveAsNewVersion": "Save as New Version",
     "wb.discardChanges": "Discard Changes",
     "wb.edit": "Edit",
-    "wb.noScriptYet": "No automation script yet. Pick a mode on the left to start generating or recording.",
+    "wb.editCode": "Edit Script",
+    "wb.saveScript": "Save Script",
+    "wb.saving": "Saving…",
+    "wb.noScriptYet": "No automation script yet. Click Edit Script, start recording, or generate via MCP.",
     "wb.aiScriptRewrite": "AI Script Rewrite",
     "wb.noVersion": "No version",
     "wb.chatOrExecute": "Chat about it, or execute directly",

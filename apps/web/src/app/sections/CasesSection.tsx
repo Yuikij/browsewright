@@ -132,7 +132,7 @@ export function CasesSection({ controller }: CasesSectionProps) {
 
   if (isEditing || selectedCase) {
     return (
-      <div className="flex h-[calc(100vh-32px)] -mx-6 -my-6 bg-background overflow-hidden border border-border/40 rounded-xl shadow-sm">
+      <div className="flex min-h-[calc(100vh-140px)] bg-background overflow-hidden border border-border/40 rounded-xl shadow-sm">
         {/* Left Sidebar List */}
         <div className="w-[280px] shrink-0 border-r border-border/60 overflow-y-auto bg-secondary/10 hidden md:flex flex-col">
            <div className="p-3 border-b border-border/60 font-medium text-xs sticky top-0 bg-secondary/10 backdrop-blur-md z-10 text-muted-foreground flex items-center justify-between uppercase tracking-wider">
@@ -186,19 +186,12 @@ export function CasesSection({ controller }: CasesSectionProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Test Cases"
-        title={t("cases.pageTitle")}
-        description={t("cases.pageDescription")}
-        actions={
-          <div className="flex flex-wrap gap-3">
-            <Button disabled={busy} onClick={openNewCase}>
-              <Plus aria-hidden="true" size={15} className="text-base"/>
-              {t("cases.newCase")}
-            </Button>
-          </div>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <Button disabled={busy} onClick={openNewCase}>
+          <Plus aria-hidden="true" size={15} className="text-base"/>
+          {t("cases.newCase")}
+        </Button>
+      </div>
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-4 bg-card p-4 rounded-2xl border border-border/80 shadow-sm">

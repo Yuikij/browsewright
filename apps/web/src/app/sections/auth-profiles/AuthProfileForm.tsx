@@ -2,7 +2,7 @@ import { useState, useEffect } from "react"
 import type { TestCase, AuthProfile } from "@browsewright/shared"
 import { Button } from "../../components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 import type { ProfileFormState } from "./useAuthProfilesState"
 
 const inputCls = "block w-full rounded-xl border border-border/60 bg-background/40 px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary/80 focus:ring-2 focus:ring-primary/20"
@@ -95,7 +95,9 @@ export function AuthProfileForm({
       <CardHeader className="pb-3">
         <CardTitle className="text-sm">{isEditing ? t("auth.formTitleEdit") : t("auth.formTitleCreate")}</CardTitle>
         <CardDescription>
-          一个登录态直接对应一个站点/环境 URL 与一份浏览器身份；工作流编排时可按步骤切换不同登录态。
+          {lang === "zh"
+            ? "一个登录态直接对应一个站点/环境 URL 与一份浏览器身份；工作流编排时可按步骤切换不同登录态。"
+            : "Each auth profile binds one site/environment URL to an isolated browser identity that workflows can swap per step."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -103,13 +105,16 @@ export function AuthProfileForm({
           <FormField label={t("auth.fieldName")}>
             <input
               className={inputCls}
-              placeholder="例如：管理员-测试环境 / v2ex"
+              placeholder={lang === "zh" ? "例如：管理员-测试环境 / v2ex" : "e.g. Admin - Staging / Account A"}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               disabled={busy}
             />
           </FormField>
-          <FormField label="目标 URL（1:1 绑定）" hint="脚本或工作流步骤切换到此登录态时，bw.baseUrl 默认使用此地址。">
+          <FormField
+            label={lang === "zh" ? "目标 URL（1:1 绑定）" : "Target URL (1:1 bound)"}
+            hint={lang === "zh" ? "脚本或工作流步骤切换到此登录态时，bw.baseUrl 默认使用此地址。" : "Sets default bw.baseUrl whenever a script or workflow step switches to this profile."}
+          >
             <input
               className={`${inputCls} font-mono`}
               placeholder="https://example.com"
@@ -127,14 +132,17 @@ export function AuthProfileForm({
               disabled={busy}
             />
           </FormField>
-          <FormField label={`${t("auth.sourceCase")}（可选）`} hint="仅用 Chrome (CDP) 或手动登录采集时可留空。">
+          <FormField
+            label={lang === "zh" ? `${t("auth.sourceCase")}（可选）` : `${t("auth.sourceCase")} (optional)`}
+            hint={lang === "zh" ? "仅用 Chrome (CDP) 或手动登录采集时可留空。" : "Leave blank if capturing via Chrome (CDP) or interactive manual login."}
+          >
             <select
               className={inputCls}
               value={form.sourceCaseId}
               onChange={(e) => setForm({ ...form, sourceCaseId: e.target.value })}
               disabled={busy}
             >
-              <option value="">不绑定自动登录脚本</option>
+              <option value="">{lang === "zh" ? "不绑定自动登录脚本" : "No auto-login script"}</option>
               {cases.map((testCase) => (
                 <option key={testCase.id} value={testCase.id}>{testCase.caseCode}{testCase.purpose ? ` · ${testCase.purpose}` : ""}</option>
               ))}
@@ -182,7 +190,7 @@ export function AuthProfileForm({
                 onChange={(e) => setForm({ ...form, needsStealth: e.target.checked })}
                 disabled={busy}
               />
-              <span className="text-xs text-foreground">默认使用反检测有头浏览器（真实 Chrome）</span>
+              <span className="text-xs text-foreground">{lang === "zh" ? "默认使用反检测有头浏览器（真实 Chrome）" : "Use stealth headed browser (real Chrome) by default"}</span>
             </label>
           </div>
         </div>

@@ -29,6 +29,7 @@ export async function mcpHttpRoutes(
     }
 
     let principal = "local"
+    let grantProjectId: string | undefined
     const authHeader = request.headers.authorization ?? ""
     if (authHeader.toLowerCase().startsWith("bearer ")) {
       const token = authHeader.slice(7).trim()
@@ -40,7 +41,14 @@ export async function mcpHttpRoutes(
         if (!staticGrant) {
           return sendAuthChallenge(`Token ${oauthVerdict.reason}`)
         }
+        if (staticGrant.scope !== "workspace") {
+          return reply.code(403).send({
+            error: "insufficient_scope",
+            error_description: "Browser MCP requires an OAuth 2.1 token or a workspace-scoped agent grant.",
+          })
+        }
         principal = `grant:${staticGrant.id}`
+        grantProjectId = staticGrant.projectId
       }
     } else {
       const allowLocalUnauth = ["1", "true", "yes", "on"].includes(
@@ -65,6 +73,7 @@ export async function mcpHttpRoutes(
       browserMcp: store.browserMcp,
       publicOrigin,
       principal,
+      grantProjectId,
     })
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

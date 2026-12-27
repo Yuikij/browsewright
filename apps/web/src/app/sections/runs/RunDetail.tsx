@@ -10,7 +10,7 @@ import { TaskControlBar } from "../../components/TaskControlBar"
 import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { inputClassName } from "../../components/ui/field"
-import { formatDateTime, formatDuration, resolveUrl, translateStatus } from "../../utils"
+import { formatDateTime, formatDuration, resolveUrl, translateRunLogLine, translateStatus, translateStepDescription, translateStepTitle } from "../../utils"
 import { t } from "../../../i18n/index.js"
 import { RunArtifacts } from "./RunArtifacts"
 
@@ -175,8 +175,8 @@ export function RunDetail({
       {activeTaskRun ? (
         <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
           <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">{t("runs.totalCases")}</span><strong className="text-xl font-bold text-foreground font-mono mt-0.5 block">{activeTaskRun.totalCount}</strong></div>
-          <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider block">{t("runs.passed")}</span><strong className="text-xl font-bold text-emerald-600 dark:text-emerald-450 font-mono mt-0.5 block">{activeTaskRun.passedCount}</strong></div>
-          <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider block">{t("runs.failed")}</span><strong className="text-xl font-bold text-rose-600 dark:text-rose-405 font-mono mt-0.5 block">{activeTaskRun.failedCount}</strong></div>
+          <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider block">{t("runs.passed")}</span><strong className="text-xl font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">{activeTaskRun.passedCount}</strong></div>
+          <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider block">{t("runs.failed")}</span><strong className="text-xl font-bold text-rose-600 dark:text-rose-400 font-mono mt-0.5 block">{activeTaskRun.failedCount}</strong></div>
           <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">{t("runs.queued")}</span><strong className="text-xl font-bold text-foreground font-mono mt-0.5 block">{activeTaskRun.queuedCount}</strong></div>
           <div className="border-border/40 bg-card/60 backdrop-blur-md py-3 px-4 rounded-xl border"><span className="text-[10px] font-bold text-primary uppercase tracking-wider block">{t("runs.currentRun")}</span><strong className="text-xs font-bold text-primary mt-1.5 block truncate max-w-[120px]" title={currentCase ? currentCase.caseCode : activeTaskRun.currentRunId ?? "--"}>{currentCase ? currentCase.caseCode : activeTaskRun.currentRunId ?? "--"}</strong></div>
         </div>
@@ -340,8 +340,8 @@ export function RunDetail({
                   <RunStatusBar
                     status={executionActiveRun.status}
                     title={currentCase ? currentCase.caseCode : `#${executionActiveRun.id.slice(0, 8)}`}
-                    subtitle={executionActiveRun.steps.at(-1)?.title}
-                    logs={executionActiveRun.logs.join("\n")}
+                    subtitle={executionActiveRun.steps.at(-1)?.title ? translateStepTitle(executionActiveRun.steps.at(-1)!.title) : undefined}
+                    logs={executionActiveRun.logs.map(translateRunLogLine).join("\n")}
                     controls={<TaskControlBar kind="run" id={executionActiveRun.id} status={executionActiveRun.status} onSettled={onControlSettled} />}
                   />
                 ) : undefined}
@@ -417,14 +417,14 @@ export function RunDetail({
                               <div className="flex items-center justify-between gap-3 mb-1">
                                 <div className="flex items-center gap-2">
                                   {visuals.icon}
-                                  <span className={`text-sm tracking-wide ${visuals.textClass}`}>{parent.title}</span>
+                                  <span className={`text-sm tracking-wide ${visuals.textClass}`}>{translateStepTitle(parent.title)}</span>
                                 </div>
                                 <Badge tone={parent.status === "passed" ? "success" : parent.status === "failed" ? "danger" : "warning"} className="scale-90 origin-top-right shadow-sm">
                                   {translateStatus(parent.status, true)}
                                 </Badge>
                               </div>
 
-                              {parent.log ? <p className="text-xs text-muted-foreground leading-relaxed font-sans mt-1">{parent.log}</p> : null}
+                              {parent.log ? <p className="text-xs text-muted-foreground leading-relaxed font-sans mt-1">{translateStepDescription(parent.log)}</p> : null}
 
                               {parent.screenshotUrl && !shellOnly ? (
                                 <div
@@ -482,7 +482,11 @@ export function RunDetail({
                   </div>
                   <LogPanel
                     noCard
-                    content={executionActiveRun?.logs.join("\n") || activeTaskRun?.logs.join("\n") || t("runs.noLogOutput")}
+                    content={
+                      executionActiveRun?.logs.map(translateRunLogLine).join("\n") ||
+                      activeTaskRun?.logs.map(translateRunLogLine).join("\n") ||
+                      t("runs.noLogOutput")
+                    }
                     title={t("runs.logOutput")}
                     className="h-[32rem] border border-border/80 bg-black/95 dark:bg-black/95 rounded-xl font-mono text-xs leading-relaxed text-emerald-400 p-4 shadow-inner"
                   />

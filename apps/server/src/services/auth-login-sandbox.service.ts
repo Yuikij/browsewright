@@ -9,8 +9,8 @@ import {
 } from "@browsewright/shared"
 import { BrowsewrightDatabase } from "../db.js"
 import { launchStealthPersistentContext } from "../browser.js"
-import { appOrigin, createId, now, resolvePersistentProfileDir } from "./common.js"
-import { buildStorageStateSummary, decorateAuthProfile } from "./authProfile.utils.js"
+import { appOrigin, assertHttpOrBlankUrl, createId, now, resolvePersistentProfileDir } from "./common.js"
+import { buildStorageStateSummary, redactAuthProfile } from "./authProfile.utils.js"
 
 const WINDOW_SIZE = { width: 1440, height: 960 }
 
@@ -420,7 +420,8 @@ export class AuthLoginSandboxService {
 
     if (interaction.type === "navigate") {
       if (interaction.url) {
-        await page.goto(interaction.url, { waitUntil: "domcontentloaded", timeout: 30_000 })
+        const safeUrl = assertHttpOrBlankUrl(interaction.url)
+        await page.goto(safeUrl, { waitUntil: "domcontentloaded", timeout: 30_000 })
         if (session.liveViewport) {
           const viewport = await this.measureViewport(page)
           session.liveViewport.width = viewport.width
@@ -479,7 +480,16 @@ export class AuthLoginSandboxService {
     session.finishedAt = now()
     await this.teardown(sessionId)
 
-    return { session, profile: decorateAuthProfile(updated)! }
+    return { session, profile: redactAuthProfile(updated) }
+  }
+
+  public hasActiveSessionForAuthProfile(authProfileId: string): boolean {
+    for (const session of this.sessions.values()) {
+      if (session.authProfileId === authProfileId && (session.status === "live" || session.status === "starting" || session.status === "saving")) {
+        return true
+      }
+    }
+    return false
   }
 
   public async cancel(sessionId: string): Promise<boolean> {
@@ -538,6 +548,7 @@ export class AuthLoginSandboxService {
       stop: async () => {
         stopped = true
         await stopStream()
+        await cdp.detach().catch(() => undefined)
       },
     }
   }

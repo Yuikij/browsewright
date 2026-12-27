@@ -74,6 +74,7 @@ export function useRecorderActions(params: WorkspaceActionParams) {
         setActiveTaskRunId(null)
         setWorkbenchVerificationRunId(result.data.run.id)
         setActiveRun(result.data.run)
+        setActiveSection("runs")
       }
       if (selectedCase) {
         await loadScripts(selectedCase.id)

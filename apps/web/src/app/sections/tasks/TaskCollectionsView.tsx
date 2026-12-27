@@ -244,7 +244,7 @@ export function TaskCollectionsView({
     setEditingCollectionId(null)
     setColNameInput("")
     setColDescInput("")
-    setColInitColsInput("编号, 模块, 步骤, 预期结果")
+    setColInitColsInput(t("collections.initColsPlaceholder"))
     setShowCollectionModal(true)
   }
 

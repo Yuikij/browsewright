@@ -151,6 +151,7 @@ export function useTestActions(params: WorkspaceActionParams, refreshWorkspace: 
       })
       setActiveRun(result.data.run)
       setWorkbenchVerificationRunId(result.data.run.id)
+      params.setActiveSection("runs")
     } catch (reason) {
       if (await adoptRunConflict(reason)) return
       setError((reason as Error).message)

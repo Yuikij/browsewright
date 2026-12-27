@@ -163,17 +163,12 @@ export function DataTablesSection({ controller }: Props) {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        eyebrow="Data Tables"
-        title={t("dt.title")}
-        description={t("dt.description")}
-        actions={
-          <Button size="sm" onClick={() => setShowCreateTable((v) => !v)} disabled={busy} className="cursor-pointer">
-            <span className="material-symbols-outlined text-sm mr-1">{showCreateTable ? "close" : "add"}</span>
-            {showCreateTable ? t("dt.cancel") : t("dt.newTable")}
-          </Button>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button size="sm" onClick={() => setShowCreateTable((v) => !v)} disabled={busy} className="cursor-pointer">
+          <span className="material-symbols-outlined text-sm mr-1">{showCreateTable ? "close" : "add"}</span>
+          {showCreateTable ? t("dt.cancel") : t("dt.newTable")}
+        </Button>
+      </div>
 
       {showCreateTable ? (
         <Card className="border-primary/20 bg-primary/5">

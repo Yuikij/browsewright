@@ -29,9 +29,12 @@ import {
   formatDuration,
   resolveUrl,
   translateArtifactKind,
+  translateRunLogLine,
   translateStatus,
+  translateStepDescription,
+  translateStepTitle,
 } from "./utils"
-import { t } from "../i18n/index.js"
+import { lang, setLang, t } from "../i18n/index.js"
 
 const TASK_RUN_ACTIVE = new Set<TaskRun["status"]>(["queued", "running", "paused", "cancelling"])
 const RUN_ACTIVE = new Set<ExecutionRun["status"]>(["queued", "running", "paused", "cancelling", "awaiting_human"])
@@ -140,6 +143,15 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
     return buildTaskShareUrl(taskIdProp ?? task?.id ?? "")
   }, [linkId, taskIdProp, task?.id])
 
+  const withLinkQuery = useCallback(
+    (rawUrl: string) => {
+      if (!linkId || !rawUrl) return rawUrl
+      const sep = rawUrl.includes("?") ? "&" : "?"
+      return `${rawUrl}${sep}linkId=${encodeURIComponent(linkId)}`
+    },
+    [linkId],
+  )
+
   const loadChildRuns = useCallback(async (runIds: string[]) => {
     if (runIds.length === 0) {
       setChildRuns([])
@@ -148,7 +160,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
     const results = await Promise.all(
       runIds.map(async (rid) => {
         try {
-          const res = await request<ExecutionRun>(apiRoutes.runs.detail(rid))
+          const res = await request<ExecutionRun>(withLinkQuery(apiRoutes.runs.detail(rid)))
           return res.data
         } catch {
           return null
@@ -157,7 +169,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
     )
     const valid = results.filter((item): item is ExecutionRun => Boolean(item))
     setChildRuns(valid)
-  }, [])
+  }, [withLinkQuery])
 
   const triggerRun = useCallback(
     async (isAuto: boolean) => {
@@ -214,14 +226,31 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
           method: "POST",
           body: JSON.stringify({}),
         })
-        const { link, task: loadedTask, taskRun: boundRun, autoStarted: startedNow } = res.data
+        const { link, task: loadedTask, taskRun: boundRun, autoStarted: startedNow, caseSummaries } = res.data
         setLinkMeta(link)
         setTask(loadedTask)
         setAutoStarted(startedNow)
-        const casesRes = await request<TestCase[]>(apiRoutes.projects.testCases(loadedTask.projectId)).catch(() => ({
-          data: [] as TestCase[],
-        }))
-        setCasesMap(new Map((casesRes.data ?? []).map((item) => [item.id, item])))
+        if (caseSummaries) {
+          const mapped = new Map<string, TestCase>()
+          for (const [id, info] of Object.entries(caseSummaries)) {
+            mapped.set(id, {
+              id,
+              projectId: loadedTask.projectId,
+              caseCode: info.caseCode,
+              purpose: info.purpose,
+              dependencyCaseIds: [],
+              steps: [],
+              expectedResult: "",
+              testType: "smoke",
+            })
+          }
+          setCasesMap(mapped)
+        } else {
+          const casesRes = await request<TestCase[]>(apiRoutes.projects.testCases(loadedTask.projectId)).catch(() => ({
+            data: [] as TestCase[],
+          }))
+          setCasesMap(new Map((casesRes.data ?? []).map((item) => [item.id, item])))
+        }
         if (boundRun) {
           setRuns([boundRun])
           setSelectedTaskRunId(boundRun.id)
@@ -307,7 +336,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
   }, [isTaskRunActive])
   useEffect(() => {
     if (!selectedTaskRunId || !isTaskRunActive) return
-    const es = new EventSource(resolveUrl(apiRoutes.taskRuns.stream(selectedTaskRunId)), { withCredentials: true })
+    const es = new EventSource(resolveUrl(withLinkQuery(apiRoutes.taskRuns.stream(selectedTaskRunId))), { withCredentials: true })
     const onPayload = (event: MessageEvent) => {
       try {
         const next = JSON.parse(event.data) as TaskRun
@@ -323,7 +352,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
       es.close()
     }
     return () => es.close()
-  }, [selectedTaskRunId, isTaskRunActive])
+  }, [selectedTaskRunId, isTaskRunActive, withLinkQuery])
 
   // Poll child runs while taskRun is active so newly started steps appear smoothly
   const runIdsKey = (selectedTaskRun?.runIds ?? []).join(",")
@@ -336,7 +365,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
     if (!selectedTaskRunId || !isTaskRunActive) return
     const timer = window.setInterval(async () => {
       try {
-        const res = await request<TaskRun>(apiRoutes.taskRuns.detail(selectedTaskRunId))
+        const res = await request<TaskRun>(withLinkQuery(apiRoutes.taskRuns.detail(selectedTaskRunId)))
         setSelectedTaskRun(res.data)
         setRuns((prev) => prev.map((r) => (r.id === res.data.id ? res.data : r)))
         await loadChildRuns(res.data.runIds)
@@ -345,7 +374,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
       }
     }, 1500)
     return () => window.clearInterval(timer)
-  }, [selectedTaskRunId, isTaskRunActive, loadChildRuns])
+  }, [selectedTaskRunId, isTaskRunActive, loadChildRuns, withLinkQuery])
 
   // Auto-select current child run unless user picked one manually
   useEffect(() => {
@@ -612,6 +641,15 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
               {copied ? t("standalone.copiedCurrentLink") : t("standalone.copyCurrentLink")}
             </Button>
 
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+              className="h-8 rounded-xl text-xs cursor-pointer"
+            >
+              {lang === "zh" ? "EN" : "中文"}
+            </Button>
+
             <a href={consoleHref} className="inline-flex">
               <Button variant="ghost" size="sm" className="h-8 rounded-xl text-xs text-muted-foreground hover:text-foreground">
                 <span className="material-symbols-outlined text-sm">open_in_new</span>
@@ -838,19 +876,19 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-foreground">{parent.title}</span>
+                              <span className="text-xs font-semibold text-foreground">{translateStepTitle(parent.title)}</span>
                               <Badge tone={tone}>{translateStatus(parent.status, true)}</Badge>
                             </div>
                             {parent.log ? (
                               <p className="text-[11px] text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
-                                {parent.log}
+                                {translateStepDescription(parent.log)}
                               </p>
                             ) : null}
                             {parent.screenshotUrl && !shellOnly ? (
                               <img
-                                src={resolveUrl(parent.screenshotUrl)}
-                                alt={parent.title}
-                                onClick={() => setLightboxUrl(resolveUrl(parent.screenshotUrl))}
+                                src={resolveUrl(withLinkQuery(parent.screenshotUrl))}
+                                alt={translateStepTitle(parent.title)}
+                                onClick={() => setLightboxUrl(resolveUrl(withLinkQuery(parent.screenshotUrl!)))}
                                 className="max-h-32 rounded-lg border border-border/60 cursor-zoom-in object-cover hover:brightness-105 transition"
                               />
                             ) : null}
@@ -877,9 +915,9 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
                                     ) : null}
                                     {child.screenshotUrl && !shellOnly ? (
                                       <img
-                                        src={resolveUrl(child.screenshotUrl)}
+                                        src={resolveUrl(withLinkQuery(child.screenshotUrl))}
                                         alt={child.title}
-                                        onClick={() => setLightboxUrl(resolveUrl(child.screenshotUrl))}
+                                        onClick={() => setLightboxUrl(resolveUrl(withLinkQuery(child.screenshotUrl!)))}
                                         className="ml-3.5 max-h-24 rounded-md border border-border/60 cursor-zoom-in object-cover"
                                       />
                                     ) : null}
@@ -909,7 +947,7 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
                         return (
                           <a
                             key={artifact.name}
-                            href={resolveUrl(artifact.url)}
+                            href={resolveUrl(withLinkQuery(artifact.url))}
                             target="_blank"
                             rel="noreferrer"
                             className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-background hover:bg-secondary/40 px-3.5 py-2.5 text-xs transition"
@@ -938,8 +976,8 @@ export function TaskStandaloneView({ taskId: taskIdProp, linkId }: { taskId?: st
                     noCard
                     title={t("standalone.tabLogs")}
                     content={
-                      activeChildRun?.logs.join("\n") ||
-                      selectedTaskRun?.logs.join("\n") ||
+                      activeChildRun?.logs.map(translateRunLogLine).join("\n") ||
+                      selectedTaskRun?.logs.map(translateRunLogLine).join("\n") ||
                       t("runs.noLogOutput")
                     }
                     className="h-[24rem] border border-border/80 bg-black/95 rounded-xl font-mono text-xs leading-relaxed text-emerald-400 p-3"

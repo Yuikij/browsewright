@@ -9,9 +9,11 @@ import "./index.css"
 startFrontendDiagnostics()
 
 document.documentElement.classList.add("icons-pending")
-document.fonts.ready.then(() => {
-  return document.fonts.load('20px "Material Symbols Outlined"', 'dashboard')
-}).finally(() => {
+const fontLoad = document.fonts.ready.then(() =>
+  document.fonts.load('20px "Material Symbols Outlined"', "dashboard"),
+)
+const fontTimeout = new Promise((resolve) => setTimeout(resolve, 1500))
+Promise.race([fontLoad, fontTimeout]).finally(() => {
   document.documentElement.classList.remove("icons-pending")
 })
 
@@ -22,4 +24,3 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </ConfirmProvider>
   </React.StrictMode>,
 )
-

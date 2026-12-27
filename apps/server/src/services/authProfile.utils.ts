@@ -72,3 +72,15 @@ export function decorateAuthProfile<T extends AuthProfile | null | undefined>(pr
 export function decorateAuthProfiles(profiles: AuthProfile[]): AuthProfile[] {
   return profiles.map((profile) => decorateAuthProfile(profile)!)
 }
+
+/**
+ * 脱敏返回给 HTTP 调用方的 AuthProfile：保留摘要与 hasSession，绝不外泄原始 Cookie / localStorage。
+ */
+export function redactAuthProfile(profile: AuthProfile): AuthProfile & { hasSession: boolean } {
+  const { storageStateJson: _secret, ...safe } = decorateAuthProfile(profile)!
+  return { ...safe, hasSession: Boolean(profile.storageStateJson) }
+}
+
+export function redactAuthProfiles(profiles: AuthProfile[]): Array<AuthProfile & { hasSession: boolean }> {
+  return profiles.map((profile) => redactAuthProfile(profile))
+}

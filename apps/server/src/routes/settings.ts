@@ -54,10 +54,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       return
     }
     const { vision } = parsed.data
-    if (vision.provider === "tesseract" && vision.tesseractBin?.trim() && !vision.tesseractBin.trim().startsWith("/") && !/^[a-zA-Z]:[\\/]/.test(vision.tesseractBin.trim())) {
-      reply.code(400).send({ message: "Tesseract binary path must be absolute" })
-      return
-    }
+    const sanitizedVision = { ...vision, tesseractBin: undefined }
     if (vision.provider === "http-ocr" && vision.ocrUrl?.trim()) {
       try {
         const parsedUrl = new URL(vision.ocrUrl.trim())
@@ -80,7 +77,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         return
       }
     }
-    return { data: store.saveCapabilitiesConfig(parsed.data) }
+    return { data: store.saveCapabilitiesConfig({ vision: sanitizedVision }) }
   })
 
   app.post("/settings/vision/test", async () => {

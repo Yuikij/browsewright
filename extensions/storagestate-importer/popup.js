@@ -1,10 +1,105 @@
-// 持久化的字段（token 不存，避免把会话令牌留在扩展存储里）。
-const PERSIST_FIELDS = ["runnerUrl", "projectId", "profileId", "targetUrlId", "cookieDomains"]
+// Session tokens are intentionally never persisted to extension storage.
+const PERSIST_FIELDS = ["runnerUrl", "projectId", "profileId", "cookieDomains"]
 const SESSION_COOKIE = "browsewright_session"
+const LANG_KEY = "bwImporterLang"
 
+const I18N = {
+  en: {
+    title: "Browsewright Session Importer",
+    toggle: "中文",
+    hint: "Sign in to the target site in this browser → connect Browsewright → select project/profile → capture & import.",
+    lblRunnerUrl: "Browsewright Runner URL",
+    connect: "Connect",
+    lblToken: "Session token (optional if auth is off or already signed in)",
+    tokenPlaceholder: "Optional",
+    lblProject: "Project",
+    projectPlaceholderConnect: "— Click Connect to load —",
+    projectPlaceholderSelect: "— Select project —",
+    lblProfile: "Auth Profile",
+    profilePlaceholderSelectProject: "— Select a project first —",
+    profilePlaceholderLoading: "Loading…",
+    profilePlaceholderEmpty: "(No profiles yet — create one in Browsewright)",
+    profilePlaceholderSelect: "— Select profile —",
+    profilePlaceholderError: "Failed to load profiles",
+    lblDomains: "Cookie domains (comma-separated, auto-detected from active tab)",
+    capture: "Capture & Import Session",
+    errNoUrl: "Please enter the Browsewright Runner URL first.",
+    infoConnecting: "Connecting…",
+    errNoProjects: "Connected, but no projects found. Create one in Browsewright first.",
+    okConnected: "Connected. Pick a project and auth profile to import.",
+    errAuth: "Authentication required: sign in to Browsewright in this browser or paste a session token above.",
+    errConnect: (m) => `Connection failed: ${m}. Check URL and network.`,
+    errNeedSelection: "Connect and select a project and auth profile first.",
+    errNoDomains: "No cookie domain detected. Make sure the active tab is on the target site.",
+    infoCapturing: "Capturing…",
+    errNoTab: "Could not access the active tab. Open this popup on the target site.",
+    errEmptyState: "No cookies or localStorage found. Confirm you are signed in on the active tab.",
+    errImport: (status, msg) => `Import failed (HTTP ${status}): ${msg}`,
+    okImported: (cookies, origins) => `Imported ${cookies} cookies · ${origins} localStorage origins.`,
+  },
+  zh: {
+    title: "Browsewright 登录态采集器",
+    toggle: "EN",
+    hint: "在本浏览器登录目标站点 → 连接 Browsewright → 选项目/Profile → 一键采集导入。",
+    lblRunnerUrl: "Browsewright 运行机地址",
+    connect: "连接",
+    lblToken: "会话 Token（开鉴权时填；或先在本浏览器登录即免填）",
+    tokenPlaceholder: "可留空",
+    lblProject: "项目",
+    projectPlaceholderConnect: "— 先点「连接」加载 —",
+    projectPlaceholderSelect: "— 选择项目 —",
+    lblProfile: "登录状态 Profile",
+    profilePlaceholderSelectProject: "— 选项目后加载 —",
+    profilePlaceholderLoading: "加载中…",
+    profilePlaceholderEmpty: "（该项目还没有 Profile，请先在 Browsewright 创建）",
+    profilePlaceholderSelect: "— 选择 Profile —",
+    profilePlaceholderError: "加载 Profile 失败",
+    lblDomains: "采集 cookie 的域名（逗号分隔，已按当前页自动填）",
+    capture: "采集当前页面登录态并导入",
+    errNoUrl: "请先填写 Browsewright 运行机地址。",
+    infoConnecting: "连接中…",
+    errNoProjects: "连接成功，但没有项目。请先在 Browsewright 里创建一个项目。",
+    okConnected: "已连接。选好项目 / Profile 后即可采集。",
+    errAuth: "需要鉴权：在本浏览器登录一下 Browsewright（同地址），或在上方填会话 Token，再点连接。",
+    errConnect: (m) => `连接失败：${m}。检查地址 / 网络。`,
+    errNeedSelection: "请先连接并选好项目 / Profile。",
+    errNoDomains: "没识别到采集域名。请确认当前标签页停在目标站点上。",
+    infoCapturing: "采集中…",
+    errNoTab: "拿不到当前标签页，请在目标站点页面打开本插件。",
+    errEmptyState: "没采到任何 cookie / localStorage。请确认已登录、且当前标签页停在目标站点上。",
+    errImport: (status, msg) => `导入失败（HTTP ${status}）：${msg}`,
+    okImported: (cookies, origins) => `已导入：${cookies} 个 cookie · ${origins} 个 localStorage origin。`,
+  },
+}
+
+let lang = (navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en"
+const tr = () => I18N[lang]
 const $ = (id) => document.getElementById(id)
 
-let projectsCache = [] // 连接后缓存的 Project[]（含 targetUrls）
+let projectsCache = []
+
+function applyI18n() {
+  const m = tr()
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"
+  document.title = m.title
+  $("title").textContent = m.title
+  $("langToggle").textContent = m.toggle
+  $("hint").textContent = m.hint
+  $("lblRunnerUrl").textContent = m.lblRunnerUrl
+  $("connect").textContent = m.connect
+  $("lblToken").textContent = m.lblToken
+  $("token").placeholder = m.tokenPlaceholder
+  $("lblProject").textContent = m.lblProject
+  $("lblProfile").textContent = m.lblProfile
+  $("lblDomains").textContent = m.lblDomains
+  $("capture").textContent = m.capture
+  if ($("projectId").options.length === 0 || ($("projectId").disabled && projectsCache.length === 0)) {
+    fillSelect($("projectId"), [], () => "", () => "", m.projectPlaceholderConnect)
+  }
+  if ($("profileId").options.length === 0 || ($("profileId").disabled && !$("projectId").value)) {
+    fillSelect($("profileId"), [], () => "", () => "", m.profilePlaceholderSelectProject)
+  }
+}
 
 function setStatus(kind, text) {
   const el = $("status")
@@ -25,7 +120,6 @@ function parseDomains(raw) {
     .filter(Boolean)
 }
 
-// 极简「可注册域名」推断：覆盖常见多段后缀（com.cn 等），其余取末两段。
 const MULTI_PART_TLDS = new Set(["com.cn", "net.cn", "org.cn", "gov.cn", "co.uk", "com.hk"])
 function registrableDomain(hostname) {
   const parts = hostname.split(".").filter(Boolean)
@@ -36,7 +130,6 @@ function registrableDomain(hostname) {
   return lastTwo
 }
 
-// chrome cookie sameSite → Playwright sameSite。None 需要 secure，否则降级 Lax 避免被拒。
 function mapSameSite(cookie) {
   switch (cookie.sameSite) {
     case "strict":
@@ -104,15 +197,16 @@ async function ensureSessionCookie(runnerUrl, token) {
   try {
     await chrome.cookies.set({ url: runnerUrl, name: SESSION_COOKIE, value: token, path: "/" })
   } catch {
-    // 忽略：拿不到 cookie 写权限就退回无鉴权直传
+    // ignore
   }
 }
 
 function runnerBase() {
-  return $("runnerUrl").value.trim().replace(/\/+$/, "")
+  const raw = $("runnerUrl").value.trim().replace(/\/+$/, "")
+  if (!raw) return ""
+  return /^https?:\/\//i.test(raw) ? raw : `http://${raw}`
 }
 
-// 调 Browsewright 接口（带凭据；MV3 host_permissions 下扩展跨域不受 CORS 限制）。
 async function api(path) {
   const resp = await fetch(`${runnerBase()}${path}`, { credentials: "include" })
   const text = await resp.text()
@@ -145,54 +239,48 @@ function fillSelect(sel, items, getVal, getLabel, placeholder) {
   }
 }
 
-// 连接 Browsewright：拉项目列表并填充下拉。
 async function connect() {
+  const m = tr()
   const base = runnerBase()
   if (!base) {
-    setStatus("err", "请先填写 Browsewright 运行机地址。")
+    setStatus("err", m.errNoUrl)
     return
   }
+  $("runnerUrl").value = base
   $("connect").disabled = true
-  setStatus("info", "连接中…")
+  setStatus("info", m.infoConnecting)
   try {
     await ensureSessionCookie(base, $("token").value.trim())
     const projects = await api("/api/projects")
     projectsCache = Array.isArray(projects) ? projects : []
     if (projectsCache.length === 0) {
-      setStatus("err", "连接成功，但没有项目。请先在 Browsewright 里创建一个项目。")
+      setStatus("err", m.errNoProjects)
       return
     }
-    const saved = await chrome.storage.local.get(["projectId", "profileId", "targetUrlId"])
-    fillSelect($("projectId"), projectsCache, (p) => p.id, (p) => p.name || p.id, "— 选择项目 —")
+    const saved = await chrome.storage.local.get(["projectId", "profileId"])
+    fillSelect($("projectId"), projectsCache, (p) => p.id, (p) => p.name || p.id, m.projectPlaceholderSelect)
     $("projectId").disabled = false
     if (saved.projectId && projectsCache.some((p) => p.id === saved.projectId)) {
       $("projectId").value = saved.projectId
     }
-    await onProjectChange(saved.profileId, saved.targetUrlId)
-    setStatus("ok", "已连接。选好项目 / Profile 后即可采集。")
+    await onProjectChange(saved.profileId)
+    setStatus("ok", m.okConnected)
   } catch (err) {
     if (err instanceof Error && err.message === "AUTH") {
-      setStatus("err", "需要鉴权：在本浏览器登录一下 Browsewright（同地址），或在上方填会话 Token，再点连接。")
+      setStatus("err", m.errAuth)
     } else {
-      setStatus("err", `连接失败：${err instanceof Error ? err.message : String(err)}。检查地址 / 网络。`)
+      setStatus("err", m.errConnect(err instanceof Error ? err.message : String(err)))
     }
   } finally {
     $("connect").disabled = false
   }
 }
 
-// 项目切换：填目标网址（来自 project.targetUrls）+ 拉该项目的 Profile 列表。
-async function onProjectChange(restoreProfileId, restoreTargetUrlId) {
+async function onProjectChange(restoreProfileId) {
+  const m = tr()
   const project = projectsCache.find((p) => p.id === $("projectId").value)
-  const targets = project?.targetUrls ?? []
-  fillSelect($("targetUrlId"), targets, (t) => t.id, (t) => `${t.label || t.url}`, "（项目主域名）")
-  $("targetUrlId").disabled = false
-  if (restoreTargetUrlId && targets.some((t) => t.id === restoreTargetUrlId)) {
-    $("targetUrlId").value = restoreTargetUrlId
-  }
-
   $("profileId").disabled = true
-  fillSelect($("profileId"), [], () => "", () => "", "加载中…")
+  fillSelect($("profileId"), [], () => "", () => "", m.profilePlaceholderLoading)
   $("capture").disabled = true
   if (!project) return
 
@@ -200,16 +288,16 @@ async function onProjectChange(restoreProfileId, restoreTargetUrlId) {
     const profiles = await api(`/api/projects/${encodeURIComponent(project.id)}/auth-profiles`)
     const list = Array.isArray(profiles) ? profiles : []
     if (list.length === 0) {
-      fillSelect($("profileId"), [], () => "", () => "", "（该项目还没有 Profile，请先在 Browsewright 创建）")
+      fillSelect($("profileId"), [], () => "", () => "", m.profilePlaceholderEmpty)
     } else {
-      fillSelect($("profileId"), list, (p) => p.id, (p) => p.name || p.id, "— 选择 Profile —")
+      fillSelect($("profileId"), list, (p) => p.id, (p) => p.name || p.id, m.profilePlaceholderSelect)
       $("profileId").disabled = false
       if (restoreProfileId && list.some((p) => p.id === restoreProfileId)) {
         $("profileId").value = restoreProfileId
       }
     }
-  } catch (err) {
-    fillSelect($("profileId"), [], () => "", () => "", "加载 Profile 失败")
+  } catch {
+    fillSelect($("profileId"), [], () => "", () => "", m.profilePlaceholderError)
   }
   refreshCaptureEnabled()
   persist()
@@ -220,49 +308,46 @@ function refreshCaptureEnabled() {
 }
 
 async function capture() {
+  const m = tr()
   const base = runnerBase()
   const projectId = $("projectId").value
   const profileId = $("profileId").value
-  const targetUrlId = $("targetUrlId").value
   const token = $("token").value.trim()
   const domains = parseDomains($("cookieDomains").value)
 
   if (!base || !projectId || !profileId) {
-    setStatus("err", "请先连接并选好项目 / Profile。")
+    setStatus("err", m.errNeedSelection)
     return
   }
   if (domains.length === 0) {
-    setStatus("err", "没识别到采集域名。请确认当前标签页停在目标站点上。")
+    setStatus("err", m.errNoDomains)
     return
   }
 
   $("capture").disabled = true
-  setStatus("info", "采集中…")
+  setStatus("info", m.infoCapturing)
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-    if (!tab?.id) throw new Error("拿不到当前标签页，请在目标站点页面打开本插件。")
+    if (!tab?.id) throw new Error(m.errNoTab)
 
     const cookies = await collectCookies(domains)
     const ls = await collectLocalStorage(tab.id)
     const origins = ls && ls.items.length > 0 ? [{ origin: ls.origin, localStorage: ls.items }] : []
 
     if (cookies.length === 0 && origins.length === 0) {
-      throw new Error("没采到任何 cookie / localStorage。请确认已登录、且当前标签页停在目标站点上。")
+      throw new Error(m.errEmptyState)
     }
-
-    const body = {
-      projectId,
-      storageStateJson: JSON.stringify({ cookies, origins }),
-      postLoginUrl: tab.url,
-    }
-    if (targetUrlId) body.targetUrlId = targetUrlId
 
     await ensureSessionCookie(base, token)
-    const resp = await fetch(`${base}/api/auth-profiles/${encodeURIComponent(profileId)}/states/import`, {
+    const resp = await fetch(`${base}/api/auth-profiles/${encodeURIComponent(profileId)}/import`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        projectId,
+        storageStateJson: JSON.stringify({ cookies, origins }),
+        postLoginUrl: tab.url,
+      }),
     })
     const text = await resp.text()
     if (!resp.ok) {
@@ -270,9 +355,9 @@ async function capture() {
       try {
         message = JSON.parse(text).message ?? text
       } catch {
-        // 非 JSON 错误体，原样展示
+        // non-JSON response
       }
-      throw new Error(`导入失败（HTTP ${resp.status}）：${message}`)
+      throw new Error(m.errImport(resp.status, message))
     }
 
     let summary
@@ -283,7 +368,7 @@ async function capture() {
     }
     const cookieCount = summary?.cookieCount ?? cookies.length
     const originCount = summary?.originCount ?? origins.length
-    setStatus("ok", `已导入：${cookieCount} 个 cookie · ${originCount} 个 localStorage origin。\n回 Browsewright 用「检查登录状态」验证即可。`)
+    setStatus("ok", m.okImported(cookieCount, originCount))
   } catch (err) {
     setStatus("err", err instanceof Error ? err.message : String(err))
   } finally {
@@ -291,7 +376,6 @@ async function capture() {
   }
 }
 
-// 用当前标签页域名自动填采集域名（去掉 taobao 默认值，纯自动）。
 async function autofillDomains() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -302,27 +386,35 @@ async function autofillDomains() {
       $("cookieDomains").value = [...existing, reg].join(",")
     }
   } catch {
-    // 忽略：拿不到标签页
+    // ignore
   }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const saved = await chrome.storage.local.get(PERSIST_FIELDS)
+  const saved = await chrome.storage.local.get([...PERSIST_FIELDS, LANG_KEY])
+  if (saved[LANG_KEY] === "zh" || saved[LANG_KEY] === "en") {
+    lang = saved[LANG_KEY]
+  }
+  applyI18n()
+
   if (saved.runnerUrl) $("runnerUrl").value = saved.runnerUrl
   if (saved.cookieDomains) $("cookieDomains").value = saved.cookieDomains
   await autofillDomains()
 
+  $("langToggle").addEventListener("click", () => {
+    lang = lang === "zh" ? "en" : "zh"
+    void chrome.storage.local.set({ [LANG_KEY]: lang })
+    applyI18n()
+  })
   $("connect").addEventListener("click", () => void connect())
   $("projectId").addEventListener("change", () => void onProjectChange())
   $("profileId").addEventListener("change", () => {
     refreshCaptureEnabled()
     persist()
   })
-  $("targetUrlId").addEventListener("change", persist)
   $("runnerUrl").addEventListener("input", persist)
   $("cookieDomains").addEventListener("input", persist)
   $("capture").addEventListener("click", () => void capture())
 
-  // 填过地址就自动连一次，省一步点击。
   if (saved.runnerUrl) void connect()
 })

@@ -256,6 +256,9 @@ export function RunsSection({ controller }: RunsSectionProps) {
       onControlSettled={() => undefined}
       onHumanInputChange={setHumanInputValue}
       onOpenWorkbenchRepair={() => {
+        if (executionActiveRun?.testCaseId) {
+          controller.setSelectedCaseId(executionActiveRun.testCaseId)
+        }
         controller.setActiveSection("workbench")
       }}
       onDeleteRun={handleDeleteRun}

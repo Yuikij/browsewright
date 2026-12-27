@@ -455,7 +455,15 @@ export class TaskRunService {
       if (stopOn === "success" && finished.status === "passed") return
       attemptNo += 1
       if (intervalMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, intervalMs))
+        const sleepCtrl = this.tasks.get(previous.id)
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, intervalMs)
+          sleepCtrl?.signal.addEventListener("abort", () => {
+            clearTimeout(timer)
+            resolve()
+          }, { once: true })
+        })
+        if (sleepCtrl?.signal.aborted) return
       }
       const next = await this.runTaskRunOnce(task, {
         projectId: request.projectId,

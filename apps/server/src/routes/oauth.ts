@@ -1,8 +1,45 @@
 import { randomBytes } from "node:crypto"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
-import { getRequestUser } from "../auth.js"
+import {
+  IN_DOCKER,
+  LOOPBACK_NAMES,
+  firstHeaderValue,
+  getRequestUser,
+  isLocalDirectRequest,
+  isPrivateDockerBridgeIp,
+  isRawLoopbackPeer,
+  stripPort,
+} from "../auth.js"
 import { base64UrlSha256, OAUTH_SCOPES, safeEqual } from "../services/oauth.service.js"
 import { store } from "../store.js"
+
+const SAFE_HOST_RE = /^[a-zA-Z0-9.:\[\]-]+$/
+const MAX_PENDING_AUTH = 500
+const REGISTER_RATE_LIMIT = 30
+const REGISTER_RATE_WINDOW_MS = 60_000
+const registerHitsByIp = new Map<string, number[]>()
+
+const parseCookieValue = (cookieHeader: string | undefined, name: string): string | undefined => {
+  if (!cookieHeader) return undefined
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=")
+    if (idx <= 0) continue
+    if (part.slice(0, idx).trim() === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim())
+    }
+  }
+  return undefined
+}
+
+const resolveRateLimitIp = (request: FastifyRequest): string => {
+  if (isRawLoopbackPeer(request)) {
+    const cf = firstHeaderValue(request.headers["cf-connecting-ip"])
+    if (cf) return cf
+    const xff = firstHeaderValue(request.headers["x-forwarded-for"])
+    if (xff) return xff
+  }
+  return request.ip || request.socket.remoteAddress || "?"
+}
 
 interface PendingAuth {
   id: string
@@ -16,52 +53,37 @@ interface PendingAuth {
   expiresAt: number
 }
 
-const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
-
-const firstHeaderValue = (value: string | string[] | undefined): string | undefined => {
-  if (typeof value === "string") return value.split(",")[0]?.trim() || undefined
-  if (Array.isArray(value)) return value[0]?.split(",")[0]?.trim() || undefined
-  return undefined
-}
-
-const stripPort = (host: string): string => {
-  const lower = host.toLowerCase().trim()
-  if (lower.startsWith("[")) {
-    const end = lower.indexOf("]")
-    return end >= 0 ? lower.slice(0, end + 1) : lower
-  }
-  return lower.replace(/:\d+$/, "")
-}
-
 export function resolvePublicOrigin(request: FastifyRequest): string {
-  const forwardedProto = firstHeaderValue(request.headers["x-forwarded-proto"])
-  const forwardedHost = firstHeaderValue(request.headers["x-forwarded-host"])
-  const rawHost = forwardedHost || firstHeaderValue(request.headers.host) || ""
-  const hostName = rawHost ? stripPort(rawHost) : ""
+  const configured = process.env.APP_ORIGIN?.trim()
+  const trustProxy = ["1", "true", "yes", "on"].includes((process.env.BROWSEWRIGHT_TRUST_PROXY ?? "").toLowerCase())
+  const canTrustForwarded =
+    trustProxy || isRawLoopbackPeer(request) || (IN_DOCKER && isPrivateDockerBridgeIp((request.socket.remoteAddress || "").toLowerCase()))
 
-  if (forwardedProto || (hostName && !LOOPBACK_NAMES.has(hostName))) {
-    const proto = forwardedProto || request.protocol || "http"
-    const host = rawHost || "localhost"
-    return `${proto}://${host}`.replace(/\/+$/, "")
+  const forwardedProto = canTrustForwarded ? firstHeaderValue(request.headers["x-forwarded-proto"]) : undefined
+  const forwardedHost = canTrustForwarded ? firstHeaderValue(request.headers["x-forwarded-host"]) : undefined
+  const rawHost = forwardedHost || firstHeaderValue(request.headers.host) || ""
+  const safeHost = rawHost && SAFE_HOST_RE.test(rawHost) ? rawHost : ""
+  const hostName = safeHost ? stripPort(safeHost) : ""
+
+  if (forwardedProto && safeHost && (forwardedProto === "http" || forwardedProto === "https")) {
+    return `${forwardedProto}://${safeHost}`.replace(/\/+$/, "")
   }
 
-  const configured = process.env.APP_ORIGIN?.trim()
   if (configured) {
     return configured.replace(/\/+$/, "")
   }
 
-  return `http://${rawHost || "localhost:8787"}`.replace(/\/+$/, "")
+  if (safeHost && hostName && LOOPBACK_NAMES.has(hostName)) {
+    return `http://${safeHost}`.replace(/\/+$/, "")
+  }
+
+  return `http://${safeHost || "localhost:8787"}`.replace(/\/+$/, "")
 }
 
+export { isLocalDirectRequest }
+
 export function isLoopbackRequest(request: FastifyRequest): boolean {
-  const rawIp = (request.ip || request.socket.remoteAddress || "").toLowerCase()
-  const isLoopbackIp =
-    rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1"
-  if (!isLoopbackIp) return false
-  if (request.headers["x-forwarded-for"] || request.headers["x-forwarded-host"] || request.headers["cf-connecting-ip"]) {
-    return false
-  }
-  return true
+  return isLocalDirectRequest(request)
 }
 
 const setSecurityHeaders = (reply: FastifyReply) => {
@@ -93,8 +115,15 @@ const filterScopes = (raw: string | undefined): string[] => {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 
-const simplePage = (title: string, body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Browsewright — ${esc(title)}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:40px;max-width:520px;margin:0 auto;color:#1d1d1f"><h1>${esc(title)}</h1><p>${esc(body)}</p></body></html>`
+const simplePage = (title: string, body: string, lang: "en" | "zh" = "en") =>
+  `<!doctype html><html lang="${lang === "zh" ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Browsewright — ${esc(title)}</title></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:40px;max-width:520px;margin:0 auto;color:#1d1d1f"><h1>${esc(title)}</h1><p>${esc(body)}</p></body></html>`
+
+const detectRequestLang = (request: FastifyRequest): "en" | "zh" => {
+  const q = (request.query ?? {}) as Record<string, string | undefined>
+  if (q.lang === "zh" || q.lang === "en") return q.lang
+  const al = String(request.headers["accept-language"] ?? "").toLowerCase()
+  return al.startsWith("zh") || al.includes(",zh") ? "zh" : "en"
+}
 
 const consentPage = (opts: {
   requestId: string
@@ -103,9 +132,12 @@ const consentPage = (opts: {
   activePairing: boolean
   loggedInUser?: string | null
   error?: string
-}) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Browsewright — Connect Browser MCP</title>
+  lang?: "en" | "zh"
+}) => {
+  const zh = opts.lang === "zh"
+  return `<!doctype html>
+<html lang="${zh ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${zh ? "Browsewright — 连接 Browser MCP" : "Browsewright — Connect Browser MCP"}</title>
 <style>
   :root{color-scheme:light dark}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f5f5f7;color:#1d1d1f;padding:16px;box-sizing:border-box}
@@ -126,36 +158,47 @@ const consentPage = (opts: {
   .hint{color:#6b7280;font-size:12px;margin-top:14px;line-height:1.45}
   .redir{word-break:break-all;font-family:ui-monospace,monospace;font-size:11px}
 </style></head><body><div class="card">
-<h1>Browsewright Browser</h1>
-<p class="sub"><strong>${esc(opts.clientName || "An MCP client")}</strong> is requesting access to your Browser MCP endpoint. It will be able to:</p>
+<h1>${zh ? "Browsewright 浏览器授权" : "Browsewright Browser"}</h1>
+<p class="sub"><strong>${esc(opts.clientName || (zh ? "某 MCP 客户端" : "An MCP client"))}</strong> ${zh ? "请求访问你的 Browser MCP 端点。授权后它可以：" : "is requesting access to your Browser MCP endpoint. It will be able to:"}</p>
 <ul>
-  <li>Open pages, read snapshots/screenshots, click, type, and run DevTools diagnostics in the managed browser (or attached CDP Chrome).</li>
+  ${
+    zh
+      ? `<li>在托管浏览器（或已连接的 CDP Chrome）中打开页面、读取快照/截图、点击输入与查看 DevTools 诊断。</li>
+  <li>生成实时画面链接（<code>/live/...</code>），供你实时查看并一键接管控制。</li>
+  <li>使用轮换刷新令牌在会话间保持连接。</li>`
+      : `<li>Open pages, read snapshots/screenshots, click, type, and run DevTools diagnostics in the managed browser (or attached CDP Chrome).</li>
   <li>Generate a live view link (<code>/live/...</code>) so you can watch and optionally take over the browser in real time.</li>
-  <li>Stay connected between sessions using rotating refresh tokens.</li>
+  <li>Stay connected between sessions using rotating refresh tokens.</li>`
+  }
 </ul>
-<p class="hint">Redirect URI: <span class="redir">${esc(opts.redirectUri)}</span></p>
+<p class="hint">${zh ? "回调地址" : "Redirect URI"}: <span class="redir">${esc(opts.redirectUri)}</span></p>
 ${
   opts.loggedInUser
     ? `<form method="POST" action="/oauth/authorize">
         <input type="hidden" name="request_id" value="${esc(opts.requestId)}">
         <input type="hidden" name="approve_session" value="1">
-        <button class="secondary" type="submit">Approve as ${esc(opts.loggedInUser)}</button>
+        <button class="secondary" type="submit">${zh ? `以 ${esc(opts.loggedInUser)} 身份批准` : `Approve as ${esc(opts.loggedInUser)}`}</button>
       </form>
-      <div class="divider">or enter pairing code</div>`
+      <div class="divider">${zh ? "或输入配对码" : "or enter pairing code"}</div>`
     : ""
 }
 <form method="POST" action="/oauth/authorize">
   <input type="hidden" name="request_id" value="${esc(opts.requestId)}">
   <input type="text" name="pairing_code" placeholder="XXXX-XXXX" autocomplete="one-time-code" ${opts.loggedInUser ? "" : "autofocus"} maxlength="9" required>
   ${opts.error ? `<p class="error" role="alert">${esc(opts.error)}</p>` : ""}
-  <button type="submit">Connect with Pairing Code</button>
+  <button type="submit">${zh ? "使用配对码连接" : "Connect with Pairing Code"}</button>
 </form>
 <p class="hint">${
   opts.activePairing
-    ? "Enter the 8-character pairing code shown in Browsewright Settings → Browser MCP."
-    : "No pairing code is active right now. Open Browsewright Settings → Browser MCP and click Generate Pairing Code."
+    ? zh
+      ? "请输入 Browsewright 设置 → Browser MCP 中显示的 8 位配对码。"
+      : "Enter the 8-character pairing code shown in Browsewright Settings → Browser MCP."
+    : zh
+      ? "当前没有有效配对码。请打开 Browsewright 设置 → Browser MCP 点击生成配对码。"
+      : "No pairing code is active right now. Open Browsewright Settings → Browser MCP and click Generate Pairing Code."
 }</p>
 </div></body></html>`
+}
 
 export async function oauthRoutes(app: FastifyInstance) {
   const pending = new Map<string, PendingAuth>()
@@ -206,6 +249,15 @@ export async function oauthRoutes(app: FastifyInstance) {
 
   app.post("/oauth/register", async (request, reply) => {
     setSecurityHeaders(reply)
+    const ip = resolveRateLimitIp(request)
+    const nowMs = Date.now()
+    const hits = (registerHitsByIp.get(ip) ?? []).filter((ts) => nowMs - ts < REGISTER_RATE_WINDOW_MS)
+    if (hits.length >= REGISTER_RATE_LIMIT) {
+      registerHitsByIp.set(ip, hits)
+      return reply.code(429).send({ error: "temporarily_unavailable", error_description: "Too many client registrations" })
+    }
+    hits.push(nowMs)
+    registerHitsByIp.set(ip, hits)
     const body = (request.body ?? {}) as { client_name?: unknown; redirect_uris?: unknown }
     const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : []
     if (uris.length === 0 || !uris.every((u) => typeof u === "string" && redirectAllowed(u))) {
@@ -273,7 +325,13 @@ export async function oauthRoutes(app: FastifyInstance) {
       resource: q.resource,
       expiresAt: Date.now() + 10 * 60_000,
     }
+    if (pending.size >= MAX_PENDING_AUTH) {
+      const oldestKey = pending.keys().next().value
+      if (oldestKey) pending.delete(oldestKey)
+    }
+    const lang = detectRequestLang(request)
     pending.set(item.id, item)
+    reply.header("Set-Cookie", `bw_oauth_req=${encodeURIComponent(item.id)}; Path=/oauth/authorize; HttpOnly; SameSite=Lax; Max-Age=600`)
     const user = getRequestUser(request)
     return reply
       .code(200)
@@ -285,6 +343,7 @@ export async function oauthRoutes(app: FastifyInstance) {
           redirectUri: item.redirectUri,
           activePairing: store.oauth.activePairing() !== undefined,
           loggedInUser: user?.username ?? null,
+          lang,
         }),
       )
   })
@@ -292,29 +351,47 @@ export async function oauthRoutes(app: FastifyInstance) {
   app.post("/oauth/authorize", async (request, reply) => {
     setSecurityHeaders(reply)
     prunePending()
+    const lang = detectRequestLang(request)
     const body = (request.body ?? {}) as Record<string, string | undefined>
     const item = body.request_id ? pending.get(body.request_id) : undefined
     if (!item) {
       return reply
         .code(400)
         .type("text/html; charset=utf-8")
-        .send(simplePage("Expired", "This authorization request has expired. Please reconnect."))
+        .send(
+          simplePage(
+            lang === "zh" ? "授权请求已过期" : "Expired",
+            lang === "zh" ? "该授权请求已过期，请从 MCP 客户端重新连接。" : "This authorization request has expired. Please reconnect.",
+            lang,
+          ),
+        )
     }
 
     const user = getRequestUser(request)
-    const approvedBySession = body.approve_session === "1" && Boolean(user)
+    const csrfCookie = parseCookieValue(request.headers.cookie, "bw_oauth_req")
+    const approvedBySession =
+      body.approve_session === "1" && Boolean(user) && Boolean(csrfCookie && safeEqual(csrfCookie, item.id))
 
     if (!approvedBySession) {
-      const ip = request.ip || request.socket.remoteAddress || "?"
+      const ip = resolveRateLimitIp(request)
       const verdict = store.oauth.verifyPairing(body.pairing_code ?? "", ip)
       if (!verdict.ok) {
-        const msg: Record<string, string> = {
-          invalid: `Incorrect pairing code.${verdict.attemptsLeft !== undefined ? ` ${verdict.attemptsLeft} attempts left.` : ""}`,
-          expired: "This pairing code has expired. Generate a new one in Browsewright Settings.",
-          too_many_attempts: "Too many incorrect attempts. Generate a new pairing code in Settings.",
-          rate_limited: "Too many attempts. Please wait a minute.",
-          no_active_session: "No active pairing code. Generate one in Browsewright Settings → Browser MCP.",
-        }
+        const msg: Record<string, string> =
+          lang === "zh"
+            ? {
+                invalid: `配对码不正确${verdict.attemptsLeft !== undefined ? `（剩余 ${verdict.attemptsLeft} 次尝试）` : ""}。`,
+                expired: "配对码已过期，请在 Browsewright 设置中重新生成。",
+                too_many_attempts: "错误次数过多，请在设置中重新生成配对码。",
+                rate_limited: "尝试过于频繁，请一分钟后再试。",
+                no_active_session: "当前没有有效配对码，请在 Browsewright 设置 → Browser MCP 生成。",
+              }
+            : {
+                invalid: `Incorrect pairing code.${verdict.attemptsLeft !== undefined ? ` ${verdict.attemptsLeft} attempts left.` : ""}`,
+                expired: "This pairing code has expired. Generate a new one in Browsewright Settings.",
+                too_many_attempts: "Too many incorrect attempts. Generate a new pairing code in Settings.",
+                rate_limited: "Too many attempts. Please wait a minute.",
+                no_active_session: "No active pairing code. Generate one in Browsewright Settings → Browser MCP.",
+              }
         return reply
           .code(verdict.reason === "invalid" ? 401 : 410)
           .type("text/html; charset=utf-8")
@@ -326,6 +403,7 @@ export async function oauthRoutes(app: FastifyInstance) {
               activePairing: store.oauth.activePairing() !== undefined,
               loggedInUser: user?.username ?? null,
               error: msg[verdict.reason],
+              lang,
             }),
           )
       }

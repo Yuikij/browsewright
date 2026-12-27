@@ -5,14 +5,21 @@ export function PageHeader({
   title,
   description,
   actions,
+  noBorder = false,
 }: {
   eyebrow?: string
   title: string
   description?: string
   actions?: React.ReactNode
+  noBorder?: boolean
 }) {
   return (
-    <div className="flex flex-col gap-4 border-b border-border/80 pb-5 md:flex-row md:items-end md:justify-between">
+    <div
+      className={cn(
+        "flex flex-col gap-4 md:flex-row md:items-end md:justify-between",
+        noBorder ? "" : "border-b border-border/80 pb-5",
+      )}
+    >
       <div className="space-y-2">
         {eyebrow ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">{eyebrow}</p> : null}
         <h2 className="text-3xl font-semibold tracking-tight text-foreground">{title}</h2>

@@ -124,6 +124,7 @@ export function WorkspaceShell({ authSession, controller, onLogout }: WorkspaceS
       <div className="flex min-w-0 flex-col">
         <header className="border-b bg-card/70 px-5 py-5 lg:px-9">
           <PageHeader
+            noBorder
             description={currentSection.description}
             title={currentSection.title}
             actions={
@@ -145,10 +146,10 @@ export function WorkspaceShell({ authSession, controller, onLogout }: WorkspaceS
                   {controller.theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
                 </Button>
                 {authSession.authEnabled && authSession.user ? (
-                  <button className="ghost-button small" type="button" onClick={() => void onLogout()}>
-                    <span className="material-symbols-outlined text-sm">logout</span>
+                  <Button variant="ghost" size="sm" onClick={() => void onLogout()}>
+                    <span className="material-symbols-outlined text-sm mr-1">logout</span>
                     {authSession.user.username}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             }

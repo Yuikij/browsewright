@@ -5,3 +5,13 @@ dist-packages/
 .github/
 .vscode/
 data/
+tmp/
+screenshots/
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.tsbuildinfo
+.DS_Store
+login-*.png
+last-llm-curl.sh

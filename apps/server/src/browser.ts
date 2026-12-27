@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
@@ -44,13 +45,18 @@ export const chromium = resolveChromium()
  * 这是自动化测试浏览器（受控环境），关掉该限制是安全且必要的；可用 LOCAL_NETWORK_ACCESS=0 关闭本开关。
  */
 export const localNetworkAccessArgs = (): string[] => {
-  const args = ["--no-sandbox", "--disable-setuid-sandbox"]
-  if ((process.env.LOCAL_NETWORK_ACCESS ?? "1").trim() === "0") {
-    return args
+  const args: string[] = []
+  const needNoSandbox =
+    process.platform === "linux" &&
+    (process.getuid?.() === 0 || existsSync("/.dockerenv") || process.env.BROWSEWRIGHT_NO_SANDBOX === "true")
+  if (needNoSandbox) {
+    args.push("--no-sandbox", "--disable-setuid-sandbox")
   }
-  args.push(
-    "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessForNavigations,PrivateNetworkAccessForWorkers",
-  )
+  if ((process.env.LOCAL_NETWORK_ACCESS ?? "0").trim() === "1") {
+    args.push(
+      "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessForNavigations,PrivateNetworkAccessForWorkers",
+    )
+  }
   return args
 }
 

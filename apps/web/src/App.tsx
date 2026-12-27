@@ -1,6 +1,6 @@
 import { apiRoutes } from "./app/apiRoutes"
 import { appName } from "./app/constants"
-import { t } from "./i18n/index.js"
+import { lang, setLang, t } from "./i18n/index.js"
 import { EmptyWorkspace } from "./app/EmptyWorkspace"
 import { request, type RequestError } from "./app/api"
 import { useWorkspaceController } from "./app/useWorkspaceController"
@@ -8,7 +8,9 @@ import { WorkspaceShell } from "./app/WorkspaceShell"
 import { TaskStandaloneView } from "./app/TaskStandaloneView"
 import { BrowserLiveStandaloneView } from "./app/BrowserLiveStandaloneView"
 import { parseStandaloneRoute } from "./app/utils"
+import { Button } from "./app/components/ui/button"
 import { Card, CardContent } from "./app/components/ui/card"
+import { Field, inputClassName } from "./app/components/ui/field"
 import type { ReadyWorkspaceController } from "./app/useWorkspaceController"
 import { FormEvent, useEffect, useState } from "react"
 
@@ -55,9 +57,12 @@ export function App() {
   }
 
   const standaloneRoute = parseStandaloneRoute(pathname)
-  // Capability-token live view bypasses workspace login so shared links from ChatGPT open directly.
+  // Capability-token standalone views bypass workspace login so shared links open directly.
   if (standaloneRoute?.kind === "browser_live") {
     return <BrowserLiveStandaloneView token={standaloneRoute.token} />
+  }
+  if (standaloneRoute?.kind === "link") {
+    return <TaskStandaloneView linkId={standaloneRoute.linkId} />
   }
 
   if (authLoading || !authSession) {
@@ -68,9 +73,6 @@ export function App() {
     return <LoginPage error={authError} onLoggedIn={setAuthSession} />
   }
 
-  if (standaloneRoute?.kind === "link") {
-    return <TaskStandaloneView linkId={standaloneRoute.linkId} />
-  }
   if (standaloneRoute?.kind === "task") {
     return <TaskStandaloneView taskId={standaloneRoute.taskId} />
   }
@@ -79,18 +81,7 @@ export function App() {
 }
 
 function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onLogout: () => Promise<void> }) {
-  const [pathname, setPathname] = useState(() => window.location.pathname)
   const controller = useWorkspaceController()
-  const navigate = (path: string) => {
-    window.history.pushState(null, "", path)
-    setPathname(path)
-  }
-
-  useEffect(() => {
-    const sync = () => setPathname(window.location.pathname)
-    window.addEventListener("popstate", sync)
-    return () => window.removeEventListener("popstate", sync)
-  }, [])
 
   if (!controller.initialized) {
     return <AppLoading message={t("app.loadingWorkspace")} />
@@ -151,8 +142,18 @@ function LoginPage({ error, onLoggedIn }: { error: string | null; onLoggedIn: (s
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-6 py-10 text-foreground">
-      <Card className="w-full max-w-md">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-6 py-10 text-foreground">
+      <div className="absolute right-6 top-6">
+        <Button
+          variant="ghost"
+          size="sm"
+          title={t("shell.switchLang")}
+          onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+        >
+          {lang === "zh" ? "EN" : "中文"}
+        </Button>
+      </div>
+      <Card className="w-full max-w-md shadow-lg">
         <CardContent className="space-y-6 p-7">
           <div className="space-y-2 text-center">
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -163,18 +164,29 @@ function LoginPage({ error, onLoggedIn }: { error: string | null; onLoggedIn: (s
           </div>
 
           <form className="space-y-4" onSubmit={submit}>
-            <label className="setting-field" htmlFor="login-username">
-              <span>{t("app.username")}</span>
-              <input id="login-username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
-            </label>
-            <label className="setting-field" htmlFor="login-password">
-              <span>{t("app.password")}</span>
-              <input id="login-password" autoComplete="current-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
-            </label>
+            <Field label={t("app.username")}>
+              <input
+                id="login-username"
+                className={inputClassName}
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </Field>
+            <Field label={t("app.password")}>
+              <input
+                id="login-password"
+                className={inputClassName}
+                autoComplete="current-password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
             {message ? <p className="text-sm text-destructive">{message}</p> : null}
-            <button className="primary-button w-full" disabled={busy || !username || !password} type="submit">
+            <Button className="w-full" disabled={busy || !username || !password} type="submit">
               {busy ? t("app.signingIn") : t("app.signIn")}
-            </button>
+            </Button>
           </form>
         </CardContent>
       </Card>

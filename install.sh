@@ -82,8 +82,8 @@ require_root_on_linux() {
   if [ "$OS" = "Linux" ] && [ "$(id -u)" -ne 0 ]; then
     err "on Linux, please run with sudo (installs to $INSTALL_DIR and registers a systemd service)"
   fi
-  if [ "$OS" = "Darwin" ] && [ "$(id -u)" -eq 0 ] && [ -z "${SUDO_USER:-}" ]; then
-    warn "running as root on macOS; the launchd agent will be installed for root"
+  if [ "$OS" = "Darwin" ] && [ "$(id -u)" -eq 0 ]; then
+    err "on macOS, run install.sh WITHOUT sudo (installs to your user directory and LaunchAgents)"
   fi
 }
 
@@ -181,12 +181,18 @@ install_system_deps() {
   log "Installing system dependencies..."
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update
+    local asound_pkg="libasound2"
+    if apt-cache show libasound2t64 >/dev/null 2>&1; then
+      asound_pkg="libasound2t64"
+    fi
     apt-get install -y curl ca-certificates tar xz-utils xvfb xauth fonts-noto-cjk fonts-liberation \
-      libnss3 libatk-bridge2.0-0 libgtk-3-0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2
+      libnss3 libatk-bridge2.0-0 libgtk-3-0 libxcomposite1 libxdamage1 libxrandr2 libgbm1 "$asound_pkg"
   elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y curl ca-certificates tar xz xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-cjk-fonts liberation-fonts
+    dnf install -y curl ca-certificates tar xz xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-cjk-fonts liberation-fonts \
+      nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr mesa-libgbm pango alsa-lib gtk3
   elif command -v yum >/dev/null 2>&1; then
-    yum install -y curl ca-certificates tar xz xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-cjk-fonts liberation-fonts
+    yum install -y curl ca-certificates tar xz xorg-x11-server-Xvfb xorg-x11-xauth google-noto-sans-cjk-fonts liberation-fonts \
+      nss atk at-spi2-atk cups-libs libdrm libxkbcommon libXcomposite libXdamage libXrandr mesa-libgbm pango alsa-lib gtk3
   else
     warn "unsupported package manager; skipping system dependencies (browser execution may need extra libs)"
   fi
@@ -238,8 +244,14 @@ PNPM_BIN=""
 ensure_pnpm() {
   export PATH="$(dirname "$NODE_BIN"):$PATH"
   if command -v pnpm >/dev/null 2>&1; then
-    PNPM_BIN="$(command -v pnpm)"
-    return
+    local pnpm_major
+    pnpm_major="$(pnpm --version 2>/dev/null | cut -d. -f1 || echo 0)"
+    if [ "$pnpm_major" = "10" ]; then
+      PNPM_BIN="$(command -v pnpm)"
+      ok "using system pnpm $(pnpm --version)"
+      return
+    fi
+    warn "system pnpm $(pnpm --version 2>/dev/null || echo unknown) found, installing pnpm ${PNPM_VERSION}..."
   fi
   log "Installing pnpm ${PNPM_VERSION}..."
   "$(dirname "$NODE_BIN")/npm" install -g "pnpm@${PNPM_VERSION}" >/dev/null 2>&1 || {
@@ -410,6 +422,7 @@ install() {
   if [ ! -f "$CONFIG_DIR/runner.env" ]; then
     log "Writing default config to $CONFIG_DIR/runner.env..."
     cat > "$CONFIG_DIR/runner.env" <<EOF
+NODE_ENV=production
 PORT=${PORT:-8787}
 DATA_DIR=$DATA_DIR
 APP_ORIGIN=${APP_ORIGIN:-http://localhost:${PORT:-8787}}
@@ -429,8 +442,12 @@ EOF
   (cd "$INSTALL_DIR/app" && "$PNPM_BIN" install --prod --frozen-lockfile)
 
   log "Installing browsers (Playwright + Patchright)..."
-  (cd "$INSTALL_DIR/app" && "$PNPM_BIN" --filter @browsewright/server exec playwright install chromium chrome) \
-    || warn "Playwright browser install failed (non-fatal); rerun later with: cd $INSTALL_DIR/app && pnpm --filter @browsewright/server exec playwright install chromium chrome"
+  (cd "$INSTALL_DIR/app" && "$PNPM_BIN" --filter @browsewright/server exec playwright install chromium) \
+    || warn "Playwright Chromium install failed (non-fatal); rerun later with: cd $INSTALL_DIR/app && pnpm --filter @browsewright/server exec playwright install chromium"
+  if [ "$OS" = "Darwin" ] || [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "amd64" ]; then
+    (cd "$INSTALL_DIR/app" && "$PNPM_BIN" --filter @browsewright/server exec playwright install chrome) \
+      || warn "Google Chrome install skipped/failed (bundled Chromium will be used instead)"
+  fi
   (cd "$INSTALL_DIR/app" && "$PNPM_BIN" --filter @browsewright/server exec patchright install chromium) \
     || warn "Patchright browser install failed (non-fatal)"
 

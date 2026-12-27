@@ -17,7 +17,7 @@ const runtimeApiBase = typeof window === "undefined"
 
 export const apiBase = runtimeApiBase ?? import.meta.env.VITE_API_BASE_URL ?? ""
 export const appName = "Browsewright"
-export const appVersion = "v0.12.0-local.2"
+export const appVersion = "v0.12.1"
 export const defaultScriptPrompt = ""
 export const defaultRecorderUrl = ""
 

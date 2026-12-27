@@ -65,7 +65,7 @@ export function RunArtifacts({ executionActiveRun, onRepairRun, onDeleteRun, onD
           </p>
           <Button
             onClick={() => onRepairRun(executionActiveRun.id)}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-750 hover:to-indigo-750 text-white shadow-md border-0 py-2.5 rounded-xl transition duration-200 cursor-pointer font-semibold text-xs"
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-md border-0 py-2.5 rounded-xl transition duration-200 cursor-pointer font-semibold text-xs"
           >
             <span className="material-symbols-outlined text-sm animate-pulse">auto_fix_high</span>
             {t("runs.repairBannerAction")}

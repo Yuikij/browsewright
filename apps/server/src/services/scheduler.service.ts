@@ -67,7 +67,7 @@ export function parseCronExpression(expr: string): ParsedCron {
     hours: parseCronField(parts[1], 0, 23),
     daysOfMonth: parseCronField(parts[2], 1, 31),
     months: parseCronField(parts[3], 1, 12),
-    daysOfWeek: parseCronField(parts[4], 0, 6),
+    daysOfWeek: Array.from(new Set(parseCronField(parts[4], 0, 7).map((d) => (d === 7 ? 0 : d)))).sort((a, b) => a - b),
   }
 }
 
@@ -142,6 +142,11 @@ export class SchedulerService {
       if(target && Date.parse(target)<=Date.now()){
         // Keep the first overdue occurrence. Never replay a backlog of implicit side effects.
         this.db.delivery.claim(trigger.id,new Date(target).toISOString(),"missed")
+        if (trigger.kind === "at") {
+          this.db.setScheduleTriggerEnabled(trigger.id, false)
+          this.db.updateScheduleTriggerNextFireAt(trigger.id, null)
+          continue
+        }
       }
       this.rescheduleTrigger(trigger.id)
     }

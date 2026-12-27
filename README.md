@@ -9,7 +9,7 @@
 [![Latest release](https://img.shields.io/github/v/release/Yuikij/browsewright)](https://github.com/Yuikij/browsewright/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/docker/v/yuimax/browsewright-runner?label=docker&logo=docker)](https://hub.docker.com/r/yuimax/browsewright-runner)
-[![browsewright-runner MCP server](https://glama.ai/mcp/servers/Yuikij/browsewright/badges/score.svg)](https://glama.ai/mcp/servers/Yuikij/browsewright)
+[![browsewright MCP server](https://glama.ai/mcp/servers/Yuikij/browsewright/badges/score.svg)](https://glama.ai/mcp/servers/Yuikij/browsewright)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-6366f1)
 
 English | [简体中文](README.zh-CN.md) · [Demos](#demo-showcase) · [Why Browsewright](#why-browsewright) · [Quick Start](#quick-start) · [Live View & MCP](#browser-mcp--live-view-chatgpt--remote-agents)
@@ -132,17 +132,19 @@ docker run -d \
   --name browsewright-runner \
   --restart unless-stopped \
   --shm-size=2g \
-  -p 8787:8787 \
+  -p 127.0.0.1:8787:8787 \
   -v browsewright-data:/var/lib/browsewright \
   -e BROWSEWRIGHT_CONFIG_DIR=/var/lib/browsewright/config \
   yuimax/browsewright-runner:latest
 ```
 
+> For remote VPS or LAN access, bind to `0.0.0.0:8787:8787` (or set `BROWSEWRIGHT_BIND_HOST=0.0.0.0` in Compose) and **enable authentication** (`BROWSEWRIGHT_AUTH_ENABLED=true`, `BROWSEWRIGHT_ADMIN_PASSWORD=<strong-password>`). Bare-metal installs bind to `127.0.0.1` by default; set `HOST=0.0.0.0` in `runner.env` only when authentication is enabled.
+
 ### Install script options
 
 ```shell
-# Pin a specific release:
-curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.0
+# Pin a specific release (drop sudo on macOS):
+curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh | sudo bash -s -- --version 0.12.1
 
 # Build and install from a source checkout:
 ./install.sh --from-source
@@ -153,7 +155,7 @@ curl -fsSL https://raw.githubusercontent.com/Yuikij/browsewright/main/install.sh
 
 ```powershell
 # Windows equivalents:
-powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.0
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version 0.12.1
 powershell -ExecutionPolicy Bypass -File install.ps1 -FromSource
 powershell -ExecutionPolicy Bypass -File install.ps1 -InstallDir D:\my-browsewright
 powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
@@ -162,6 +164,9 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -SkipService
 ## Browser MCP & Live View (ChatGPT / Remote Agents)
 
 Expose `/mcp/browser` over HTTPS (e.g., via Cloudflare Tunnel) with built-in OAuth 2.1 pairing to connect ChatGPT or any remote MCP client directly to your local Runner:
+
+> [!IMPORTANT]
+> Requests arriving through a reverse proxy or tunnel are automatically denied access to admin `/api/*` and `/mcp` when `BROWSEWRIGHT_AUTH_ENABLED=false`. Still, always enable `BROWSEWRIGHT_AUTH_ENABLED=true` with a strong `BROWSEWRIGHT_ADMIN_PASSWORD` if you want to manage the Web UI remotely over HTTPS.
 
 - **Isolated browser profiles** — call `list_auth_profiles` and `use_auth_profile` to switch between saved sessions cleanly without sharing credentials.
 - **Same-stream Live View (`/live/...`)** — watch every click, form fill, and profile switch alongside the real-time **Agent Activity** panel.
@@ -203,8 +208,9 @@ and MCP endpoints to manage everything.
   managed from the browser. Bilingual interface (English / 简体中文), switchable
   from the top bar.
 - **Login state management** — capture cookies + localStorage from a real
-  browser session and re-inject them into automation runs, so scripts skip the
-  login wall.
+  browser session (via the built-in sandbox, local Chrome CDP, or the included
+  [Chrome Session Importer extension](extensions/storagestate-importer/)) and
+  re-inject them into automation runs without exposing raw cookies over HTTP APIs.
 - **Tasks & scheduling** — organize cases into tasks, trigger them on a
   schedule, and track every run with full history.
 - **Data tables & knowledge base** — parameterize runs with tabular data and
@@ -320,6 +326,7 @@ Open **Connect agent** to copy a stdio configuration. The Runner does not need a
 
 ```bash
 node apps/server/dist/mcp/index.js
+node apps/server/dist/mcp/index.js --project PROJECT_ID
 node apps/server/dist/mcp/index.js --inspect PROJECT_ID
 node apps/server/dist/mcp/index.js --operate PROJECT_ID
 node apps/server/dist/mcp/cli.js PROJECT_ID list
@@ -327,6 +334,7 @@ node apps/server/dist/mcp/cli.js PROJECT_ID diagnose '{"runId":"RUN_ID"}'
 ```
 
 - No arguments exposes published business tools across all projects. Calls can trigger real actions.
+- `--project PROJECT_ID` (alias `--workspace PROJECT_ID`) connects the full project authoring loop (`bw_sdk`, `bw_save`, `bw_run`, `bw_runs`, `bw_diagnose`, `bw_playwright`, `bw_schedule`, `bw_config`, `bw_collection`, `bw_link`, plus published business tools).
 - `--inspect` offers `bw_status`, `bw_list`, and `bw_diagnose` for one project. Ask your agent which automations need attention and which step failed.
 - `--operate` adds `bw_schedule`. Take the ID and timestamp from `bw_list` and preview with `{"id":"…","expectedUpdatedAt":"…","action":"preview","dailyAt":"09:00"}`. Check the Runner time zone before using `reschedule` to replace the recurring schedule with a daily time. Omit `dailyAt` for `pause` or `resume`. Review the latest schedule after a conflict.
 - With this build’s packaged Bash launcher, use `browsewright-runner mcp` or `browsewright-runner ops` in place of Node and the script path. Management requires a local Runner. Override the default `http://127.0.0.1:8787` via `BROWSEWRIGHT_BASE_URL`. For authenticated servers set `BROWSEWRIGHT_TOKEN` separately to a valid session value. Use trusted clients only. Modes limit the tools offered by the client. A process holding the session can access the existing HTTP API.
@@ -379,19 +387,18 @@ BROWSEWRIGHT_LLM_SCOPE=shared    # default
 BROWSEWRIGHT_LLM_SCOPE=per_user  # each login has its own LLM configs and secrets
 ```
 
-To encrypt stored API keys, Git credentials, and browser login state at rest,
-set a stable server-side key before first write:
+To pin a custom encryption key for stored API keys, Git credentials, and
+browser login state at rest, set:
 
 ```shell
 BROWSEWRIGHT_SECRET_KEY=<strong-random-secret>
 ```
 
-Keep the same key across restarts. Existing plaintext rows stay readable, but
-encrypted rows require the same key to decrypt. This key is optional: without
-it the runner still starts and new sensitive values are stored in plaintext for
-backward compatibility. If encrypted rows exist but the key is missing or
-wrong, those values are treated as temporarily unavailable until the correct
-key is restored.
+When unset, Browsewright automatically generates and persists a `0600` local key
+file at `DATA_DIR/.secret.key` so newly stored secrets remain encrypted at rest.
+Keep the same key (or back up `.secret.key`) across restarts. Existing
+plaintext rows stay readable, while encrypted rows require the same key to
+decrypt.
 
 Multiple users can be seeded with:
 
@@ -404,8 +411,10 @@ BROWSEWRIGHT_USERS=alice:password:admin,bob:password:user
 Requires Node.js 25+ and pnpm 10:
 
 ```shell
-pnpm install
-pnpm dev        # web UI + server in watch mode
+pnpm install --frozen-lockfile
+pnpm --filter @browsewright/server exec playwright install chromium
+pnpm --filter @browsewright/server exec patchright install chromium
+pnpm dev        # builds shared/runner, then runs web UI + server in watch mode
 pnpm build      # build all workspaces
 pnpm start      # run the built server
 ```

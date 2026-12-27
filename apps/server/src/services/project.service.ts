@@ -1,6 +1,7 @@
 import { BrowsewrightDatabase } from "../db.js"
 import { knowledgeService } from "../knowledge.js"
-import { createId, removeArtifactDirs } from "./common.js"
+import { assertSafeId, createId, removeArtifactDirs } from "./common.js"
+import { redactAuthProfiles } from "./authProfile.utils.js"
 import { type SuiteService } from "./suite.service.js"
 import {
   type AuthProfile,
@@ -25,8 +26,13 @@ export class ProjectService {
   }
 
   public async deleteProject(projectId: string) {
-    await knowledgeService.removeProject(projectId)
+    assertSafeId(projectId, "projectId")
+    const existing = this.db.getProject(projectId)
+    if (!existing) {
+      throw Object.assign(new Error("Project not found"), { statusCode: 404 })
+    }
     const artifactIds = this.db.deleteProject(projectId)
+    await knowledgeService.removeProject(projectId)
     await removeArtifactDirs(artifactIds)
   }
 
@@ -118,7 +124,7 @@ export class ProjectService {
       modules: activeProjectId ? this.db.listModules(activeProjectId) : [],
       tasks: activeProjectId ? this.db.listTasks(activeProjectId) : [],
       testCases: activeProjectId ? this.db.listTestCases(activeProjectId) : [],
-      authProfiles: activeProjectId ? this.db.listAuthProfiles(activeProjectId) : [],
+      authProfiles: activeProjectId ? redactAuthProfiles(this.db.listAuthProfiles(activeProjectId)) : [],
       scripts: activeProjectId
         ? this.db
             .listTestCases(activeProjectId)

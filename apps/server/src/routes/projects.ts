@@ -14,6 +14,7 @@ import type {
   UpsertTestCaseRequest,
 } from "@browsewright/shared"
 import { store } from "../store.js"
+import { assertSafeId } from "../services/common.js"
 import { wrapDeleteOperation } from "./errorHandlers.js"
 
 export async function projectsRoutes(app: FastifyInstance) {
@@ -47,12 +48,19 @@ export async function projectsRoutes(app: FastifyInstance) {
         version: z.string().default(""),
       })
       .parse(request.body) as UpsertProjectRequest
-  
+
+    if (body.id) assertSafeId(body.id, "projectId")
     return { data: await store.saveProject(body) }
   })
 
-  app.delete("/projects/:projectId", async (request, reply): Promise<ApiEnvelope<boolean>> => {
+  app.delete("/projects/:projectId", async (request, reply): Promise<ApiEnvelope<boolean> | { message: string }> => {
     const params = z.object({ projectId: z.string() }).parse(request.params)
+    assertSafeId(params.projectId, "projectId")
+    const existing = await store.getProject(params.projectId)
+    if (!existing) {
+      reply.code(404)
+      return { message: "Project not found" }
+    }
     await wrapDeleteOperation(
       () => store.deleteProject(params.projectId),
       "无法删除该项目：项目下还有测试用例、任务或其他资源。请先清理项目内容后再删除。"

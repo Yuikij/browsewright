@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto"
 import type { OpenTaskLinkResponse, TaskLink, TaskRun } from "@browsewright/shared"
 import type { BrowsewrightDatabase } from "../db.js"
-import { appOrigin, createId, now } from "./common.js"
+import { appOrigin, now } from "./common.js"
 import type { TaskRunService } from "./task-run.service.js"
 
 const ACTIVE_TASK_RUN_STATUSES = new Set<TaskRun["status"]>(["queued", "running", "paused", "cancelling"])
@@ -27,13 +28,21 @@ export class TaskLinkService {
     }
   }
 
+  private caseSummariesForProject(projectId: string): Record<string, { caseCode: string; purpose: string }> {
+    const map: Record<string, { caseCode: string; purpose: string }> = {}
+    for (const tc of this.db.listTestCases(projectId)) {
+      map[tc.id] = { caseCode: tc.caseCode, purpose: tc.purpose }
+    }
+    return map
+  }
+
   public createLink(taskId: string, opts: { projectId?: string; label?: string } = {}): TaskLink {
     const task = this.db.getTask(taskId)
     if (!task || (opts.projectId && task.projectId !== opts.projectId)) {
       throw httpError(404, "Task not found")
     }
     const created = this.db.createTaskLink({
-      id: createId("lnk"),
+      id: `lnk_${randomBytes(24).toString("base64url")}`,
       projectId: task.projectId,
       taskId: task.id,
       label: opts.label,
@@ -56,6 +65,7 @@ export class TaskLinkService {
       task,
       taskRun,
       autoStarted: false,
+      caseSummaries: this.caseSummariesForProject(task.projectId),
     }
   }
 
@@ -76,6 +86,7 @@ export class TaskLinkService {
           task,
           taskRun,
           autoStarted: false,
+          caseSummaries: this.caseSummariesForProject(task.projectId),
         }
       }
 
@@ -93,6 +104,7 @@ export class TaskLinkService {
         task,
         taskRun,
         autoStarted: true,
+        caseSummaries: this.caseSummariesForProject(task.projectId),
       }
     })()
 

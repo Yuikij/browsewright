@@ -20,7 +20,6 @@ const ID_BLOCK = 0xa1
 const ID_TIMECODE_SCALE = 0x2ad7b1
 const ID_DURATION = 0x4489
 
-const UNKNOWN_VINT_MAX = 0x00ffffffffffffff
 const DEFAULT_TIMECODE_SCALE = 1_000_000 // 1ms
 const FRAME_DURATION_NS = 40_000_000 // 25fps => 40ms
 
@@ -94,6 +93,16 @@ const readUint = (buf: Buffer, start: number, end: number): number => {
   return val
 }
 
+const isUnknownVintSize = (buf: Buffer, offset: number, len: number): boolean => {
+  if (offset + len > buf.length) return false
+  const firstMask = (1 << (8 - len)) - 1
+  if ((buf[offset] & firstMask) !== firstMask) return false
+  for (let i = 1; i < len; i += 1) {
+    if (buf[offset + i] !== 0xff) return false
+  }
+  return true
+}
+
 const parseChildren = (buf: Buffer, start: number, end: number): EbmlElement[] => {
   const out: EbmlElement[] = []
   let pos = start
@@ -104,7 +113,7 @@ const parseChildren = (buf: Buffer, start: number, end: number): EbmlElement[] =
     if (!size) break
     const dataStart = pos + id.len + size.len
     if (dataStart > end) break
-    const isUnknown = size.len === 8 && size.val === UNKNOWN_VINT_MAX
+    const isUnknown = isUnknownVintSize(buf, pos + id.len, size.len)
     const dataEnd = isUnknown ? end : Math.min(end, dataStart + size.val)
     out.push({ id: id.val, start: pos, dataStart, dataEnd, sizeLen: size.len })
     if (dataEnd <= pos) break
@@ -315,12 +324,16 @@ export const mergeWebmVideos = async (inputPaths: string[], outputPath: string):
     const clusterParts: Buffer[] = []
     let offsetTicks = 0
     for (const item of parsed) {
+      if (item.clusters.length === 0) continue
+      const firstStats = getClusterStats(item.buf, item.clusters[0])
+      const shiftDelta = offsetTicks - firstStats.timecode
       let maxEnd = 0
       for (const cluster of item.clusters) {
         const stats = getClusterStats(item.buf, cluster)
-        if (stats.endTimecode > maxEnd) maxEnd = stats.endTimecode
+        const normalizedEnd = Math.max(0, stats.endTimecode - firstStats.timecode)
+        if (normalizedEnd > maxEnd) maxEnd = normalizedEnd
         clusterParts.push(
-          offsetTicks === 0 ? item.buf.subarray(cluster.start, cluster.dataEnd) : shiftCluster(item.buf, cluster, offsetTicks),
+          shiftDelta === 0 ? item.buf.subarray(cluster.start, cluster.dataEnd) : shiftCluster(item.buf, cluster, shiftDelta),
         )
       }
       offsetTicks += maxEnd + frameStep

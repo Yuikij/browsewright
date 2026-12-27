@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card"
 import { Field, inputClassName } from "../../components/ui/field"
 import { mintAndCopyTaskLink } from "../../taskLinkActions"
-import { t } from "../../../i18n/index.js"
+import { lang, t } from "../../../i18n/index.js"
 
 type TaskEditorProps = {
   addItem: () => void
@@ -99,17 +99,17 @@ export function TaskEditor({
 
           {taskForm.items.length >= 2 && authProfiles.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-secondary/15 px-3 py-2 text-xs">
-              <span className="font-medium text-muted-foreground shrink-0">批量切换登录态：</span>
+              <span className="font-medium text-muted-foreground shrink-0">{lang === "zh" ? "批量切换登录态：" : "Bulk auth profile:"}</span>
               <select
                 className={`${inputClassName} !h-8 !w-auto min-w-[140px] text-xs`}
                 value={bulkFrom}
                 onChange={(e) => setBulkFrom(e.target.value)}
               >
-                <option value="__all__">全部步骤</option>
-                <option value="__inherit__">当前为「继承脚本默认」</option>
-                <option value="__none__">当前为「不使用登录态」</option>
+                <option value="__all__">{lang === "zh" ? "全部步骤" : "All steps"}</option>
+                <option value="__inherit__">{lang === "zh" ? "当前为「继承脚本默认」" : "Currently: Inherit case default"}</option>
+                <option value="__none__">{lang === "zh" ? "当前为「不使用登录态」" : "Currently: No auth profile"}</option>
                 {authProfiles.map((p) => (
-                  <option key={p.id} value={p.id}>当前为「{p.name}」</option>
+                  <option key={p.id} value={p.id}>{lang === "zh" ? `当前为「${p.name}」` : `Currently: ${p.name}`}</option>
                 ))}
               </select>
               <span className="text-muted-foreground">→</span>
@@ -118,14 +118,14 @@ export function TaskEditor({
                 value={bulkTo}
                 onChange={(e) => setBulkTo(e.target.value)}
               >
-                <option value="__inherit__">继承脚本默认</option>
-                <option value="__none__">不使用登录态</option>
+                <option value="__inherit__">{lang === "zh" ? "继承脚本默认" : "Inherit case default"}</option>
+                <option value="__none__">{lang === "zh" ? "不使用登录态" : "No auth profile"}</option>
                 {authProfiles.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}{p.url ? ` · ${p.url}` : ""}</option>
                 ))}
               </select>
               <Button type="button" size="sm" variant="secondary" className="h-8 text-xs" onClick={applyBulkAuth}>
-                批量应用
+                {lang === "zh" ? "批量应用" : "Apply"}
               </Button>
             </div>
           ) : null}
@@ -183,7 +183,7 @@ export function TaskEditor({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-semibold text-muted-foreground">登录态覆盖（联动 URL）</span>
+                      <span className="text-[11px] font-semibold text-muted-foreground">{lang === "zh" ? "登录态覆盖（联动 URL）" : "Auth profile override (syncs URL)"}</span>
                       <select
                         className={`${inputClassName} !h-9 text-xs bg-secondary/15 border-border/70`}
                         value={item.authProfileId === undefined ? "__inherit__" : item.authProfileId === null ? "__none__" : item.authProfileId}
@@ -194,8 +194,8 @@ export function TaskEditor({
                           })
                         }}
                       >
-                        <option value="__inherit__">继承脚本默认</option>
-                        <option value="__none__">不使用登录态</option>
+                        <option value="__inherit__">{lang === "zh" ? "继承脚本默认" : "Inherit case default"}</option>
+                        <option value="__none__">{lang === "zh" ? "不使用登录态" : "No auth profile"}</option>
                         {authProfiles.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}{p.url ? ` · ${p.url}` : ""}
@@ -205,10 +205,10 @@ export function TaskEditor({
                     </div>
 
                     <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <span className="text-[11px] font-semibold text-muted-foreground">URL 覆盖（可选，最高优先级）</span>
+                      <span className="text-[11px] font-semibold text-muted-foreground">{lang === "zh" ? "URL 覆盖（可选，最高优先级）" : "URL override (optional, highest priority)"}</span>
                       <input
                         className={`${inputClassName} !h-9 text-xs font-mono bg-secondary/15 border-border/70`}
-                        placeholder="留空则自动使用所选登录态 / 脚本的 URL"
+                        placeholder={lang === "zh" ? "留空则自动使用所选登录态 / 脚本的 URL" : "Leave blank to use selected auth profile / case URL"}
                         value={item.url ?? ""}
                         onChange={(event) => updateItem(index, { url: event.target.value.trim() || undefined })}
                       />
@@ -247,17 +247,19 @@ export function TaskEditor({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-semibold text-muted-foreground">执行条件</span>
+                      <span className="text-[11px] font-semibold text-muted-foreground">{lang === "zh" ? "执行条件" : "Execution condition"}</span>
                       <select
                         className={`${inputClassName} !h-9 text-xs bg-secondary/15 border-border/70`}
                         value={item.when ?? "on_success"}
                         onChange={(event) => updateItem(index, { when: event.target.value === "always" ? "always" : undefined })}
                       >
-                        <option value="on_success">前置成功时执行（默认）</option>
-                        <option value="always">始终执行（清理 / Teardown）</option>
+                        <option value="on_success">{lang === "zh" ? "前置成功时执行（默认）" : "Run on prior success (default)"}</option>
+                        <option value="always">{lang === "zh" ? "始终执行（清理 / Teardown）" : "Always run (cleanup / teardown)"}</option>
                       </select>
                       <span className="text-[10px] text-muted-foreground">
-                        标为“始终执行”的步骤，即使前面步骤失败中止主链也会执行。
+                        {lang === "zh"
+                          ? "标为“始终执行”的步骤，即使前面步骤失败中止主链也会执行。"
+                          : "Steps marked 'Always run' still execute even if an earlier step fails and stops the main chain."}
                       </span>
                     </div>
 
