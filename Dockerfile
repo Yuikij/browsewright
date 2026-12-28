@@ -7,6 +7,9 @@ RUN npm install -g pnpm@10.20.0 && bash scripts/package-runner.sh
 
 FROM node:25-bookworm-slim
 
+LABEL io.modelcontextprotocol.server.name="io.github.Yuikij/browsewright" \
+      org.opencontainers.image.source="https://github.com/Yuikij/browsewright"
+
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8787 \

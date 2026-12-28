@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Yuikij/browsewright",
+  "title": "Browsewright",
+  "description": "Pin Playwright web flows as REST APIs/Cron, or run a live multi-account Browser MCP.",
+  "version": "0.12.2",
+  "websiteUrl": "https://github.com/Yuikij/browsewright",
+  "repository": {
+    "url": "https://github.com/Yuikij/browsewright",
+    "source": "github",
+    "id": "1255281808"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "docker.io/yuimax/browsewright-runner:0.12.2",
+      "runtimeHint": "docker",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-p",
+          "value": "8787:8787"
+        }
+      ],
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8787/mcp"
+      },
+      "environmentVariables": [
+        {
+          "name": "APP_ORIGIN",
+          "description": "Public origin URL for shareable run and Live View links",
+          "default": "http://localhost:8787",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
