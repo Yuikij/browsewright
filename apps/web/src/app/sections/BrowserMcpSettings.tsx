@@ -26,6 +26,15 @@ export function BrowserMcpSettings() {
   const [busySession, setBusySession] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
+  const readRoots = config?.allowedReadRoots ?? []
+  const quickRootPresets = ["~/Downloads", "~/Desktop", "~/Documents", "~"]
+
+  const addQuickRoot = (root: string) => {
+    if (!config) return
+    const existing = config.allowedReadRoots ?? []
+    if (existing.includes(root)) return
+    setConfig({ ...config, allowedReadRoots: [...existing, root] })
+  }
 
   const endpointUrl =
     typeof window !== "undefined" ? `${window.location.origin}/mcp/browser` : "/mcp/browser"
@@ -387,6 +396,58 @@ export function BrowserMcpSettings() {
                   : "允许在实时画面（/live/...）中点击接管操作"}
               </span>
             </label>
+          </div>
+
+          <div className="space-y-2 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={labelClassName}>
+                {isEn
+                  ? "Allowed local read directories (for upload_file)"
+                  : "允许上传读取的本机目录（用于 upload_file）"}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickRootPresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={readRoots.includes(preset)}
+                    onClick={() => addQuickRoot(preset)}
+                    className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-50"
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <textarea
+              rows={3}
+              className={`${inputClassName} min-h-[76px] font-mono text-xs`}
+              placeholder={
+                isEn
+                  ? "One directory per line, e.g. ~/Downloads or /path/to/workspace"
+                  : "每行一个目录路径，支持 ~/... 或绝对路径，例如 ~/Downloads"
+              }
+              value={readRoots.join("\n")}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  allowedReadRoots: e.target.value.split(/\r?\n/),
+                })
+              }
+            />
+            <div className="space-y-0.5 text-xs text-muted-foreground">
+              {status?.scratchDir && (
+                <p>
+                  {isEn ? "Scratch directory (always allowed): " : "默认中转目录（始终可用）："}
+                  <code className="font-mono text-[11px]">{status.scratchDir}</code>
+                </p>
+              )}
+              <p>
+                {isEn
+                  ? "Remote/inline uploads via stage_upload_file always work without configuring directories. Sensitive paths (.env, .ssh, keys, ~/Library, Browsewright data dir) are always blocked even when ~ is added."
+                  : "远程/内联素材可通过 stage_upload_file 免配置直接上传。即使添加 ~，敏感路径（.env、.ssh、密钥、~/Library、Browsewright 数据目录等）仍会被强制拦截。"}
+              </p>
+            </div>
           </div>
         </div>
       )}

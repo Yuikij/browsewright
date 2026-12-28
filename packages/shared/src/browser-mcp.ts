@@ -7,6 +7,7 @@ export interface BrowserMcpConfig {
   redactNetworkHeaders: boolean
   allowTakeover: boolean
   idleTimeoutMinutes: number
+  allowedReadRoots: string[]
 }
 
 export interface BrowserMcpPageInfo {
@@ -52,6 +53,7 @@ export interface BrowserMcpStatus {
   upstreamServer?: string
   upstreamPid?: number
   toolCount: number
+  scratchDir?: string
   liveSession: BrowserMcpLiveSessionInfo | null
   lastError?: string
 }

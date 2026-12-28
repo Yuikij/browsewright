@@ -9,6 +9,7 @@ import type {
   OAuthPairingCodeResponse,
 } from "@browsewright/shared"
 import type { BrowserMcpInteraction } from "../services/browser-mcp.service.js"
+import { BrowserMcpError } from "../services/browser-mcp-policy.js"
 import { store } from "../store.js"
 import { resolvePublicOrigin } from "./oauth.js"
 
@@ -46,6 +47,7 @@ const configPatchSchema = z
     redactNetworkHeaders: z.boolean().optional(),
     allowTakeover: z.boolean().optional(),
     idleTimeoutMinutes: z.number().int().min(0).max(1440).optional(),
+    allowedReadRoots: z.array(z.string().max(1000)).max(50).optional(),
   })
   .strict()
 
@@ -146,7 +148,15 @@ export async function browserLiveRoutes(app: FastifyInstance) {
       reply.code(400)
       return { message: "Invalid Browser MCP configuration" }
     }
-    return { data: await store.browserMcp.saveConfig(parsed.data) }
+    try {
+      return { data: await store.browserMcp.saveConfig(parsed.data) }
+    } catch (err) {
+      if (err instanceof BrowserMcpError) {
+        reply.code(400)
+        return { message: err.message }
+      }
+      throw err
+    }
   })
 
   app.post("/browser-mcp/start", async (request): Promise<ApiEnvelope<BrowserMcpLiveSessionInfo>> => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash, randomBytes } from "node:crypto"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { spawn } from "node:child_process"
@@ -66,6 +66,8 @@ const run = async () => {
         <input id="name" placeholder="Your name" />
         <button id="btn" onclick="document.getElementById('out').textContent='Hi '+document.getElementById('name').value">Greet</button>
         <div id="out"></div>
+        <input id="fileInput" type="file" multiple aria-label="Upload files" onchange="document.getElementById('uploaded').textContent='UPLOADED:'+Array.from(this.files).map(f=>f.name+':'+f.size).join(',')" />
+        <div id="uploaded"></div>
         <div style="height:2000px">Scroll area</div>
       </body></html>`)
   })
@@ -251,6 +253,7 @@ const run = async () => {
       "get_live_view_url",
       "list_auth_profiles",
       "use_auth_profile",
+      "stage_upload_file",
     ]) {
       assert.ok(toolNames.has(required), `Missing required tool: ${required}`)
     }
@@ -313,6 +316,85 @@ const run = async () => {
     assert.equal(escape.result?.isError, true)
     assert.ok(escapeText.includes("BROWSER_DENIED"), `Expected BROWSER_DENIED, got: ${escapeText}`)
     console.log("10. Path confinement (BROWSER_DENIED) OK")
+
+    // --- File upload: stage_upload_file + allowedReadRoots + sensitive file block ---
+    const snapForUpload = await mcpCall(71, "tools/call", { name: "take_snapshot", arguments: { pageId } })
+    const snapForUploadText = (snapForUpload.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+    const uploadUidMatch = snapForUploadText.match(/uid=(\S+)\s+(?:button\s+"Choose File"|generic[^\n]*Upload|textbox[^\n]*Upload|[^\n]*Upload files)/i)
+      ?? snapForUploadText.match(/uid=(\S+)[^\n]*Choose File/i)
+    assert.ok(uploadUidMatch, `Could not locate file input uid in snapshot:\n${snapForUploadText}`)
+    const uploadUid = uploadUidMatch[1]
+
+    const staged = await mcpCall(72, "tools/call", {
+      name: "stage_upload_file",
+      arguments: {
+        fileName: "hello.txt",
+        base64: Buffer.from("hello world").toString("base64"),
+      },
+    })
+    const stagedText = (staged.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+    assert.ok(!staged.result?.isError, `stage_upload_file failed: ${stagedText}`)
+    const stagedJson = JSON.parse(stagedText)
+    assert.equal(stagedJson.fileName, "hello.txt")
+    assert.equal(stagedJson.bytes, 11)
+
+    const uploadStaged = await mcpCall(73, "tools/call", {
+      name: "upload_file",
+      arguments: { pageId, uid: uploadUid, filePaths: [stagedJson.filePath], includeSnapshot: true },
+    })
+    const uploadStagedText = (uploadStaged.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+    assert.ok(!uploadStaged.result?.isError, `upload_file (staged) failed: ${uploadStagedText}`)
+    const afterStagedSnap = await mcpCall(74, "tools/call", { name: "take_snapshot", arguments: { pageId } })
+    const afterStagedText = (afterStagedSnap.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+    assert.ok(afterStagedText.includes("UPLOADED:hello.txt:11"), `Expected UPLOADED:hello.txt:11, got:\n${afterStagedText}`)
+    console.log("10b. stage_upload_file -> upload_file (hello.txt:11) OK")
+
+    const externalDir = mkdtempSync(join(tmpdir(), "bw-bmcp-ext-"))
+    try {
+      const samplePath = join(externalDir, "sample.txt")
+      const envPath = join(externalDir, ".env")
+      writeFileSync(samplePath, "from-workspace")
+      writeFileSync(envPath, "SECRET=top")
+
+      // Denied before configuring allowedReadRoots
+      const deniedBefore = await mcpCall(75, "tools/call", {
+        name: "upload_file",
+        arguments: { pageId, uid: uploadUid, filePaths: [samplePath] },
+      })
+      const deniedBeforeText = (deniedBefore.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+      assert.equal(deniedBefore.result?.isError, true)
+      assert.ok(deniedBeforeText.includes("BROWSER_DENIED"), `Expected BROWSER_DENIED before config, got: ${deniedBeforeText}`)
+
+      // Configure allowedReadRoots dynamically (tests MCP roots/list_changed sync)
+      const cfgRes = await fetch(`${baseUrl}/api/browser-mcp/config`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ allowedReadRoots: [externalDir] }),
+      })
+      assert.equal(cfgRes.status, 200, `Failed to update allowedReadRoots: HTTP ${cfgRes.status}`)
+
+      const uploadExt = await mcpCall(76, "tools/call", {
+        name: "upload_file",
+        arguments: { pageId, uid: uploadUid, filePaths: [samplePath] },
+      })
+      const uploadExtText = (uploadExt.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+      assert.ok(!uploadExt.result?.isError, `upload_file (allowedReadRoots) failed: ${uploadExtText}`)
+      const afterExtSnap = await mcpCall(77, "tools/call", { name: "take_snapshot", arguments: { pageId } })
+      const afterExtText = (afterExtSnap.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+      assert.ok(afterExtText.includes("UPLOADED:sample.txt:14"), `Expected UPLOADED:sample.txt:14, got:\n${afterExtText}`)
+
+      // .env inside allowedReadRoots must still be denied
+      const deniedEnv = await mcpCall(78, "tools/call", {
+        name: "upload_file",
+        arguments: { pageId, uid: uploadUid, filePaths: [envPath] },
+      })
+      const deniedEnvText = (deniedEnv.result?.content ?? []).map((c) => c.text ?? "").join("\n")
+      assert.equal(deniedEnv.result?.isError, true)
+      assert.ok(deniedEnvText.includes("BROWSER_DENIED"), `Expected BROWSER_DENIED for .env, got: ${deniedEnvText}`)
+      console.log("10c. allowedReadRoots direct upload (sample.txt:14) + .env block OK")
+    } finally {
+      rmSync(externalDir, { recursive: true, force: true })
+    }
 
     // --- Live View HTTP + Binary JPEG WS + Control WS ---
     const liveInfo = await (await fetch(`${baseUrl}/api/browser-live/${liveToken}`)).json()
