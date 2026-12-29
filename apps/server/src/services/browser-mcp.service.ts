@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { createServer as createNetServer } from "node:net"
-import { dirname, join } from "node:path"
+import { basename, delimiter, dirname, join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import {
   ErrorCode,
+  ListRootsRequestSchema,
   McpError,
   ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js"
@@ -33,11 +35,13 @@ import {
   buildBrowserToolCatalog,
   LIST_AUTH_PROFILES_TOOL_NAME,
   LIVE_VIEW_TOOL_NAME,
+  STAGE_UPLOAD_FILE_TOOL_NAME,
   USE_AUTH_PROFILE_TOOL_NAME,
   type BrowserMcpTool,
   type UpstreamToolDescriptor,
 } from "./browser-mcp-catalog.js"
-import { BrowserMcpError, confineArguments } from "./browser-mcp-policy.js"
+import { BrowserMcpError, confineArguments, normalizeReadRoots } from "./browser-mcp-policy.js"
+import { pruneStagedFiles, stageUploadFile } from "./browser-mcp-stage.js"
 import { appOrigin, assertHttpOrBlankUrl, createId, dataDir, resolvePersistentProfileDir, SAFE_ID_REGEX } from "./common.js"
 
 const SETTING_KEY = "browser_mcp_config"
@@ -96,7 +100,7 @@ export interface BrowserMcpInteraction {
 }
 
 interface CacheFile {
-  version: 2
+  version: 3
   key: string
   tools: BrowserMcpTool[]
 }
@@ -117,6 +121,7 @@ interface SessionRuntime {
   nextPageNum: number
   client: Client
   transport: StdioClientTransport
+  announcedRoots: string
   upstreamServer?: string
   upstreamPid?: number
   viewport: { width: number; height: number }
@@ -183,6 +188,17 @@ const resolveChromeDevtoolsMcpEntry = (): { entryPath: string; version: string }
   return { entryPath, version: pkg.version ?? "unknown" }
 }
 
+const defaultReadRootsFromEnv = (): string[] => {
+  const raw = process.env.BROWSEWRIGHT_BROWSER_MCP_READ_ROOTS
+  if (!raw || !raw.trim()) return []
+  try {
+    return normalizeReadRoots(raw.split(delimiter))
+  } catch (err) {
+    log.warn("browser_mcp.invalid_env_read_roots", { error: err })
+    return []
+  }
+}
+
 const defaultConfig = (): BrowserMcpConfig => ({
   enabled: true,
   mode: "managed",
@@ -191,6 +207,7 @@ const defaultConfig = (): BrowserMcpConfig => ({
   redactNetworkHeaders: true,
   allowTakeover: true,
   idleTimeoutMinutes: 30,
+  allowedReadRoots: defaultReadRootsFromEnv(),
 })
 
 const describeTarget = (args: Record<string, unknown>): string | undefined => {
@@ -350,6 +367,15 @@ export class BrowserMcpService {
           typeof parsed.idleTimeoutMinutes === "number" && Number.isFinite(parsed.idleTimeoutMinutes)
             ? Math.max(0, Math.min(24 * 60, Math.floor(parsed.idleTimeoutMinutes)))
             : fallback.idleTimeoutMinutes,
+        allowedReadRoots: Array.isArray(parsed.allowedReadRoots)
+          ? (() => {
+              try {
+                return normalizeReadRoots(parsed.allowedReadRoots)
+              } catch {
+                return fallback.allowedReadRoots
+              }
+            })()
+          : fallback.allowedReadRoots,
       }
     } catch {
       return fallback
@@ -358,6 +384,10 @@ export class BrowserMcpService {
 
   public async saveConfig(patch: Partial<BrowserMcpConfig>): Promise<BrowserMcpConfig> {
     const current = this.getConfig()
+    const allowedReadRoots =
+      patch.allowedReadRoots !== undefined
+        ? normalizeReadRoots(patch.allowedReadRoots)
+        : current.allowedReadRoots
     const next: BrowserMcpConfig = {
       ...current,
       ...patch,
@@ -366,6 +396,7 @@ export class BrowserMcpService {
         patch.idleTimeoutMinutes !== undefined
           ? Math.max(0, Math.min(24 * 60, Math.floor(patch.idleTimeoutMinutes)))
           : current.idleTimeoutMinutes,
+      allowedReadRoots,
     }
     if (next.mode === "cdp" && next.cdpUrl) {
       validateLocalCdpUrl(next.cdpUrl)
@@ -380,12 +411,20 @@ export class BrowserMcpService {
       next.stealth !== current.stealth ||
       next.redactNetworkHeaders !== current.redactNetworkHeaders
 
+    const rootsChanged = JSON.stringify(next.allowedReadRoots) !== JSON.stringify(current.allowedReadRoots)
+    this.toolsCache = null
+
     if (restartRequired && this.session) {
       await this.stop()
     } else if (this.session) {
+      if (rootsChanged) {
+        await this.syncRoots(this.session, next)
+        await this.refreshTools(this.session, next).catch((err) => {
+          log.warn("browser_mcp.tool_refresh_failed", { error: err })
+        })
+      }
       this.broadcastState(this.session)
     }
-    this.toolsCache = null
     return next
   }
 
@@ -408,6 +447,7 @@ export class BrowserMcpService {
       upstreamServer: this.session?.upstreamServer,
       upstreamPid: this.session?.upstreamPid,
       toolCount: tools.length,
+      scratchDir: this.scratchDir,
       liveSession: this.session ? this.buildLiveInfo(this.session, origin) : null,
       lastError: state === "ready" ? undefined : this.lastError,
     }
@@ -425,7 +465,7 @@ export class BrowserMcpService {
     }
     const session = await this.ensureSession()
     await this.refreshTools(session, cfg)
-    return this.toolsCache ?? buildBrowserToolCatalog(this.scratchDir, [])
+    return this.toolsCache ?? buildBrowserToolCatalog(this.scratchDir, [], cfg.allowedReadRoots)
   }
 
   public async callTool(
@@ -483,6 +523,57 @@ export class BrowserMcpService {
             text: JSON.stringify({ activeAuthProfile, profiles }, null, 2),
           },
         ],
+      }
+    }
+
+    // stage_upload_file does NOT require launching Chromium
+    if (name === STAGE_UPLOAD_FILE_TOOL_NAME) {
+      const startedMs = Date.now()
+      try {
+        const staged = await stageUploadFile(this.scratchDir, args)
+        if (this.session) {
+          this.pushAction(this.session, {
+            id: createId("bact"),
+            tool: name,
+            target: `${staged.fileName} (${staged.bytes} bytes)`,
+            status: "ok",
+            startedAt: new Date(startedMs).toISOString(),
+            durationMs: Date.now() - startedMs,
+          })
+        }
+        return {
+          isError: false,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  ...staged,
+                  note: "Pass filePath to upload_file.",
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        if (this.session) {
+          this.pushAction(this.session, {
+            id: createId("bact"),
+            tool: name,
+            target: typeof args.fileName === "string" ? args.fileName.slice(0, 60) : undefined,
+            status: "error",
+            startedAt: new Date(startedMs).toISOString(),
+            durationMs: Date.now() - startedMs,
+            error: message.slice(0, 200),
+          })
+        }
+        return {
+          isError: true,
+          content: [{ type: "text", text: message }],
+        }
       }
     }
 
@@ -563,7 +654,14 @@ export class BrowserMcpService {
 
     let callPromise: Promise<unknown> | undefined
     try {
-      const safeArgs = confineArguments(this.scratchDir, tool.inputSchema, args)
+      const safeArgs = confineArguments(
+        this.scratchDir,
+        tool.inputSchema,
+        args,
+        { allowedReadRoots: cfg.allowedReadRoots, excludedDirs: [dataDir] },
+        name,
+      )
+      await this.syncRoots(session, cfg)
       callPromise = session.client.callTool(
         { name, arguments: safeArgs },
         undefined,
@@ -1005,7 +1103,11 @@ export class BrowserMcpService {
         stderrTail = (stderrTail + chunk.toString("utf8")).slice(-2000)
       })
 
-      const client = new Client({ name: "browsewright-browser-mcp", version: "0.2.0" }, { capabilities: {} })
+      const client = new Client(
+        { name: "browsewright-browser-mcp", version: "0.2.0" },
+        { capabilities: { roots: { listChanged: true } } },
+      )
+      const initialRoots = this.computeUpstreamRoots(cfg)
       const session: SessionRuntime = {
         sessionId: createId("bmcp"),
         liveToken,
@@ -1021,6 +1123,7 @@ export class BrowserMcpService {
         nextPageNum: 1,
         client,
         transport,
+        announcedRoots: initialRoots.map((r) => r.uri).join("|"),
         viewport: { ...WINDOW_SIZE },
         activeUrl: activePage.url(),
         activeTitle: "",
@@ -1033,8 +1136,11 @@ export class BrowserMcpService {
       }
       this.ensurePageId(session, activePage)
 
+      client.setRequestHandler(ListRootsRequestSchema, async () => ({
+        roots: this.computeUpstreamRoots(),
+      }))
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-        void this.refreshTools(session, cfg).catch((err) => {
+        void this.refreshTools(session, this.getConfig()).catch((err) => {
           log.warn("browser_mcp.tool_refresh_failed", { error: err })
         })
       })
@@ -1127,6 +1233,11 @@ export class BrowserMcpService {
   }
 
   private reapIdleIfNeeded(): void {
+    try {
+      pruneStagedFiles(this.scratchDir)
+    } catch {
+      // non-fatal
+    }
     const session = this.session
     if (!session) return
     const cfg = this.getConfig()
@@ -1484,7 +1595,36 @@ export class BrowserMcpService {
     }
   }
 
-  // ---- Tool cache ---------------------------------------------------------
+  // ---- Upstream roots & Tool cache ----------------------------------------
+
+  private computeUpstreamRoots(cfg?: BrowserMcpConfig): Array<{ uri: string; name: string }> {
+    const effective = cfg ?? this.getConfig()
+    const candidates = [this.scratchDir, ...effective.allowedReadRoots]
+    const seen = new Set<string>()
+    const out: Array<{ uri: string; name: string }> = []
+    for (const dir of candidates) {
+      if (!existsSync(dir)) continue
+      let real: string
+      try {
+        real = realpathSync(dir)
+      } catch {
+        continue
+      }
+      const key = process.platform === "win32" ? real.toLowerCase() : real
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ uri: pathToFileURL(real).href, name: basename(real) || real })
+    }
+    return out
+  }
+
+  private async syncRoots(session: SessionRuntime, cfg?: BrowserMcpConfig): Promise<void> {
+    const roots = this.computeUpstreamRoots(cfg)
+    const signature = roots.map((r) => r.uri).join("|")
+    if (signature === session.announcedRoots) return
+    session.announcedRoots = signature
+    await session.client.sendRootsListChanged().catch(() => undefined)
+  }
 
   private async refreshTools(session: SessionRuntime, cfg: BrowserMcpConfig): Promise<void> {
     const upstream: UpstreamToolDescriptor[] = []
@@ -1494,21 +1634,21 @@ export class BrowserMcpService {
       upstream.push(...(page.tools as unknown as UpstreamToolDescriptor[]))
       cursor = page.nextCursor
     } while (cursor)
-    const catalog = buildBrowserToolCatalog(this.scratchDir, upstream)
+    const catalog = buildBrowserToolCatalog(this.scratchDir, upstream, cfg.allowedReadRoots)
     this.toolsCache = catalog
     this.writeCache(cfg, catalog)
   }
 
   private cacheKey(cfg: BrowserMcpConfig): string {
     const { version } = resolveChromeDevtoolsMcpEntry()
-    return JSON.stringify([version, this.scratchDir, cfg.redactNetworkHeaders])
+    return JSON.stringify([version, this.scratchDir, cfg.redactNetworkHeaders, cfg.allowedReadRoots])
   }
 
   private readCache(cfg: BrowserMcpConfig): BrowserMcpTool[] | null {
     try {
       if (!existsSync(this.cacheFile)) return null
       const parsed = JSON.parse(readFileSync(this.cacheFile, "utf8")) as CacheFile
-      if (parsed.version === 2 && parsed.key === this.cacheKey(cfg) && Array.isArray(parsed.tools)) {
+      if (parsed.version === 3 && parsed.key === this.cacheKey(cfg) && Array.isArray(parsed.tools)) {
         return parsed.tools
       }
     } catch {
@@ -1522,7 +1662,7 @@ export class BrowserMcpService {
       const tmp = `${this.cacheFile}.${process.pid}.tmp`
       writeFileSync(
         tmp,
-        JSON.stringify({ version: 2, key: this.cacheKey(cfg), tools } satisfies CacheFile),
+        JSON.stringify({ version: 3, key: this.cacheKey(cfg), tools } satisfies CacheFile),
         "utf8",
       )
       renameSync(tmp, this.cacheFile)
