@@ -1,6 +1,7 @@
 import type { Grant } from "./db/delivery.js"
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+import { endianness } from "node:os"
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 
 export type LlmScope = "shared" | "per_user"
@@ -51,7 +52,65 @@ export const isRawLoopbackPeer = (request: FastifyRequest): boolean => {
   return rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1"
 }
 
-export function isLocalDirectRequest(request: FastifyRequest): boolean {
+export const parseProcNetRouteGateways = (
+  content: string,
+  byteOrder: "LE" | "BE" = endianness(),
+): Set<string> => {
+  const gateways = new Set<string>()
+  const lines = content.split(/\r?\n/)
+  for (let i = 1; i < lines.length; i += 1) {
+    const line = lines[i]?.trim()
+    if (!line) continue
+    const cols = line.split(/\s+/)
+    if (cols.length < 4) continue
+    const [, destination, gateway, flags] = cols
+    if (destination !== "00000000") continue
+    if (!gateway || !/^[0-9a-fA-F]{8}$/.test(gateway) || gateway === "00000000") continue
+    const parsedFlags = Number.parseInt(flags ?? "", 16)
+    if (!Number.isFinite(parsedFlags) || (parsedFlags & 0x2) === 0) continue
+    const b0 = Number.parseInt(gateway.slice(0, 2), 16)
+    const b1 = Number.parseInt(gateway.slice(2, 4), 16)
+    const b2 = Number.parseInt(gateway.slice(4, 6), 16)
+    const b3 = Number.parseInt(gateway.slice(6, 8), 16)
+    const ip = byteOrder === "LE" ? `${b3}.${b2}.${b1}.${b0}` : `${b0}.${b1}.${b2}.${b3}`
+    if (isPrivateDockerBridgeIp(ip)) {
+      gateways.add(ip)
+    }
+  }
+  return gateways
+}
+
+const loadTrustedDockerGateways = (inDocker = IN_DOCKER): Set<string> => {
+  const gateways = new Set<string>()
+  if (inDocker) {
+    try {
+      const routeTable = readFileSync("/proc/net/route", "utf8")
+      for (const ip of parseProcNetRouteGateways(routeTable)) {
+        gateways.add(ip)
+      }
+    } catch {
+      // Fail closed if /proc/net/route is unavailable or unreadable.
+    }
+  }
+  const extra = process.env.BROWSEWRIGHT_TRUSTED_DOCKER_GATEWAYS ?? ""
+  for (const part of extra.split(",")) {
+    const normalized = part.trim().toLowerCase().replace(/^::ffff:/, "")
+    if (normalized) gateways.add(normalized)
+  }
+  return gateways
+}
+
+export const DOCKER_GATEWAY_IPS: ReadonlySet<string> = loadTrustedDockerGateways()
+
+export const isTrustedDockerGatewayIp = (
+  rawIp: string,
+  gateways: ReadonlySet<string> = DOCKER_GATEWAY_IPS,
+): boolean => gateways.has(rawIp.toLowerCase().replace(/^::ffff:/, ""))
+
+export function isLocalDirectRequest(
+  request: FastifyRequest,
+  options?: { inDocker?: boolean; dockerGateways?: ReadonlySet<string> },
+): boolean {
   if (
     request.headers["x-forwarded-for"] ||
     request.headers["x-forwarded-host"] ||
@@ -68,7 +127,9 @@ export function isLocalDirectRequest(request: FastifyRequest): boolean {
   if (rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1") {
     return true
   }
-  if (IN_DOCKER && isPrivateDockerBridgeIp(rawIp)) {
+  const inDocker = options?.inDocker ?? IN_DOCKER
+  const dockerGateways = options?.dockerGateways ?? DOCKER_GATEWAY_IPS
+  if (inDocker && isTrustedDockerGatewayIp(rawIp, dockerGateways)) {
     return true
   }
   return false

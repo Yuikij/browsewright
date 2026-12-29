@@ -9,7 +9,7 @@ on:
       version:
         description: Runner version without v prefix
         required: true
-        default: "0.12.2"
+        default: "0.12.3"
       tag_latest:
         description: Also update the :latest tag
         required: false

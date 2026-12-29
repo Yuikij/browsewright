@@ -1,6 +1,6 @@
 {
   "name": "browsewright-runner",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "Turn any webpage into a typed REST API, Cron workflow, or multi-account Browser MCP — with Live View & human Take Over, 100% local.",
   "private": true,
   "license": "MIT",

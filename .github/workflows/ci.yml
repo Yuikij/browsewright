@@ -36,5 +36,8 @@ jobs:
           pnpm check
           pnpm lint
 
+      - name: Verify Auth & MCP Registry Security
+        run: node scripts/verify-auth-security.mjs
+
       - name: Verify Browser MCP & Live View
         run: node scripts/verify-browser-mcp.mjs

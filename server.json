@@ -3,7 +3,7 @@
   "name": "io.github.Yuikij/browsewright",
   "title": "Browsewright",
   "description": "Pin Playwright web flows as REST APIs/Cron, or run a live multi-account Browser MCP.",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "websiteUrl": "https://github.com/Yuikij/browsewright",
   "repository": {
     "url": "https://github.com/Yuikij/browsewright",
@@ -13,13 +13,13 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "docker.io/yuimax/browsewright-runner:0.12.2",
+      "identifier": "docker.io/yuimax/browsewright-runner:0.12.3",
       "runtimeHint": "docker",
       "runtimeArguments": [
         {
           "type": "named",
           "name": "-p",
-          "value": "8787:8787"
+          "value": "127.0.0.1:8787:8787"
         }
       ],
       "transport": {
